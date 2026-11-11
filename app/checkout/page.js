@@ -16,12 +16,18 @@ function toDigits(phone) {
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
+// Last 10 digits of whatever the customer typed (handles +91 / spaces / dashes).
+function last10(phone) {
+  return String(phone || "").replace(/\D/g, "").slice(-10);
+}
+
 export default function CheckoutPage() {
   const { items, subtotal, clearCart, hydrated } = useCart();
   const router = useRouter();
   const [form, setForm] = useState({
     name: "",
     phone: "",
+    alternatePhone: "", // optional
     email: "",
     address: "",
     city: "",
@@ -140,9 +146,20 @@ export default function CheckoutPage() {
       setError("Sorry, we don't deliver to the selected state. Please choose another state.");
       return false;
     }
-    if (!/^\d{10}$/.test(form.phone.replace(/\D/g, "").slice(-10))) {
+    if (!/^\d{10}$/.test(last10(form.phone))) {
       setError("Enter a valid 10-digit phone number.");
       return false;
+    }
+    // Alternate number is optional, but if filled it must be valid.
+    if (form.alternatePhone.trim()) {
+      if (!/^\d{10}$/.test(last10(form.alternatePhone))) {
+        setError("Enter a valid 10-digit alternate mobile number, or leave it blank.");
+        return false;
+      }
+      if (last10(form.alternatePhone) === last10(form.phone)) {
+        setError("Alternate mobile number must be different from your phone number.");
+        return false;
+      }
     }
     return true;
   }
@@ -159,6 +176,13 @@ export default function CheckoutPage() {
 
     setLoading(true);
     try {
+      // Normalise the alternate number (10 digits, or empty string when not given)
+      // so the same clean value is stored in the PendingOrder and the final Order.
+      const customer = {
+        ...form,
+        alternatePhone: form.alternatePhone.trim() ? last10(form.alternatePhone) : "",
+      };
+
       // Send customer + cart + shippingFee up front so the server can save
       // a PendingOrder against the Razorpay order id. That's what lets the
       // order still get created via the webhook even if this tab closes
@@ -168,7 +192,7 @@ export default function CheckoutPage() {
       const orderRes = await fetch("/api/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: total, customer: form, items, shippingFee }),
+        body: JSON.stringify({ amount: total, customer, items, shippingFee }),
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok) throw new Error(orderData.error || "Failed to start payment.");
@@ -330,7 +354,16 @@ export default function CheckoutPage() {
                 <Field label="Full Name" required value={form.name} onChange={(v) => update("name", v)} />
                 <Field label="Phone Number" required value={form.phone} onChange={(v) => update("phone", v)} type="tel" />
               </div>
-              <Field label="Email (optional)" value={form.email} onChange={(v) => update("email", v)} type="email" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Alternate Mobile Number (optional)"
+                  value={form.alternatePhone}
+                  onChange={(v) => update("alternatePhone", v)}
+                  type="tel"
+                  placeholder="Another number to reach you"
+                />
+                <Field label="Email (optional)" value={form.email} onChange={(v) => update("email", v)} type="email" />
+              </div>
               <Field label="Delivery Address" required value={form.address} onChange={(v) => update("address", v)} textarea />
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="City" value={form.city} onChange={(v) => update("city", v)} />
@@ -415,7 +448,7 @@ export default function CheckoutPage() {
   );
 }
 
-function Field({ label, value, onChange, required, type = "text", textarea }) {
+function Field({ label, value, onChange, required, type = "text", textarea, placeholder }) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-semibold text-ink/70">
@@ -427,6 +460,7 @@ function Field({ label, value, onChange, required, type = "text", textarea }) {
           value={value}
           onChange={(e) => onChange(e.target.value)}
           rows={3}
+          placeholder={placeholder}
           className="w-full rounded-xl border border-gold/30 bg-white px-4 py-2.5 text-sm outline-none focus:border-forest"
         />
       ) : (
@@ -435,6 +469,7 @@ function Field({ label, value, onChange, required, type = "text", textarea }) {
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
           className="w-full rounded-xl border border-gold/30 bg-white px-4 py-2.5 text-sm outline-none focus:border-forest"
         />
       )}

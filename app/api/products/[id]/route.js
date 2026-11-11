@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Product from "@/models/Product";
 import "@/models/Category";
-import { deleteMediaFromCloudinary } from "@/lib/r2";
+import { deleteMediaFromR2 } from "@/lib/r2";
 import { normalizeWeight } from "@/lib/weight";
 
 function normalizeMedia(media) {
@@ -82,17 +82,16 @@ export async function DELETE(req, { params }) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
 
+    // publicId holds the R2 object key.
     if (product.media?.length) {
       await Promise.all(
-        product.media.map((item) =>
-          deleteMediaFromCloudinary(item.publicId, item.type || "image")
-        )
+        product.media.map((item) => deleteMediaFromR2(item.publicId, item.type || "image"))
       );
     }
 
     if (product.images?.length) {
       await Promise.all(
-        product.images.map((item) => deleteMediaFromCloudinary(item.publicId, "image"))
+        product.images.map((item) => deleteMediaFromR2(item.publicId, "image"))
       );
     }
 

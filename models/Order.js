@@ -64,6 +64,8 @@ const OrderSchema = new mongoose.Schema(
     customer: {
       name: { type: String, required: true },
       phone: { type: String, required: true, index: true },
+      // Optional second contact number (e.g. for the courier). Empty when not given.
+      alternatePhone: { type: String, default: "" },
       email: { type: String, default: "" },
       address: { type: String, required: true },
       city: { type: String, default: "" },

@@ -449,13 +449,14 @@ export default function AdminOrdersPage() {
     }
   }
 
-  // Search by order #, customer phone, customer name, or tracking ID.
+  // Search by order #, customer phone (main or alternate), customer name, or tracking ID.
   const filtered = orders.filter((o) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
       (o.orderNumber || "").toLowerCase().includes(q) ||
       (o.customer?.phone || "").includes(q) ||
+      (o.customer?.alternatePhone || "").includes(q) ||
       (o.customer?.name || "").toLowerCase().includes(q) ||
       (o.tracking?.trackingNumber || "").toLowerCase().includes(q)
     );
@@ -547,6 +548,20 @@ export default function AdminOrdersPage() {
                     >
                       {o.customer.phone}
                     </a>
+                    {o.customer.alternatePhone && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        Alt:{" "}
+                        <a
+                          href={toWhatsAppLink(o.customer.alternatePhone)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:text-forest hover:underline"
+                        >
+                          {o.customer.alternatePhone}
+                        </a>
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-ink/70">₹{o.total}</td>
                   <td className="px-4 py-3">
@@ -629,6 +644,20 @@ export default function AdminOrdersPage() {
                     >
                       {o.customer.phone}
                     </a>
+                    {o.customer.alternatePhone && (
+                      <p className="text-xs text-muted">
+                        Alt:{" "}
+                        <a
+                          href={toWhatsAppLink(o.customer.alternatePhone)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:text-forest hover:underline"
+                        >
+                          {o.customer.alternatePhone}
+                        </a>
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
                     <span
@@ -701,6 +730,19 @@ export default function AdminOrdersPage() {
                 >
                   {selected.customer.phone}
                 </a>
+                {selected.customer.alternatePhone && (
+                  <p className="text-sm text-ink/70">
+                    Alternate:{" "}
+                    <a
+                      href={toWhatsAppLink(selected.customer.alternatePhone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-forest hover:underline"
+                    >
+                      {selected.customer.alternatePhone}
+                    </a>
+                  </p>
+                )}
                 {selected.customer.email && <p className="text-sm text-ink/70 break-all">{selected.customer.email}</p>}
               </div>
               <div>
@@ -958,6 +1000,17 @@ export default function AdminOrdersPage() {
                 >
                   Send on WhatsApp
                 </a>
+                {selected.customer.alternatePhone && (
+                  <a
+                    href={toWhatsAppLink(selected.customer.alternatePhone, waMessage)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setNotifyFor(null)}
+                    className="rounded-full border border-forest/40 px-5 py-2 text-xs font-semibold text-forest hover:bg-champagne"
+                  >
+                    Send to alternate number
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setWaMessage(buildWhatsAppMessage(selected))}

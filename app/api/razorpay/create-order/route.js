@@ -15,6 +15,11 @@ import { calculateShippingFee, cartWeightKg } from "@/lib/shipping";
 // order instead of minting a new one.
 const DEDUP_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 
+// Last 10 digits of whatever was typed (handles +91 / spaces / dashes).
+function last10(value) {
+  return String(value || "").replace(/\D/g, "").slice(-10);
+}
+
 export async function POST(req) {
   try {
     const body = await req.json();
@@ -29,6 +34,29 @@ export async function POST(req) {
     if (!items || items.length === 0) {
       return NextResponse.json({ error: "Cart is empty." }, { status: 400 });
     }
+
+    // --- Alternate phone (optional) ---
+    // Re-validated on the server so it can't be bypassed from the browser.
+    // Empty is fine; if given it must be a valid 10-digit number that is
+    // different from the main phone. Stored as clean 10 digits.
+    const rawAlt = String(customer.alternatePhone || "").trim();
+    let alternatePhone = "";
+    if (rawAlt) {
+      alternatePhone = last10(rawAlt);
+      if (alternatePhone.length !== 10) {
+        return NextResponse.json(
+          { error: "Enter a valid 10-digit alternate mobile number, or leave it blank." },
+          { status: 400 }
+        );
+      }
+      if (alternatePhone === last10(customer.phone)) {
+        return NextResponse.json(
+          { error: "Alternate mobile number must be different from your phone number." },
+          { status: 400 }
+        );
+      }
+    }
+    const cleanCustomer = { ...customer, alternatePhone };
 
     await connectDB();
 
@@ -132,6 +160,13 @@ export async function POST(req) {
         // "attempted" order shouldn't be handed back for another payment
         // attempt — fall through and create a fresh one in that case.
         if (existingOrder.status === "created") {
+          // If the customer changed their alternate number (or other
+          // details) on the retry, keep the pending order up to date so the
+          // final Order carries what they last entered.
+          await PendingOrder.updateOne(
+            { _id: dupe._id },
+            { $set: { customer: cleanCustomer } }
+          );
           return NextResponse.json({ order: existingOrder });
         }
       } catch (err) {
@@ -154,7 +189,7 @@ export async function POST(req) {
     // shippingFee is the server-computed value, not the client's.
     await PendingOrder.create({
       razorpayOrderId: order.id,
-      customer,
+      customer: cleanCustomer,
       items,
       shippingFee,
       amount: order.amount,
