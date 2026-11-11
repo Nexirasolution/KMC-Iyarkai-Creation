@@ -155,12 +155,12 @@ function Toast({ toast, onClose }) {
       <div
         role="status"
         aria-live="polite"
-        className={`pointer-events-auto flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-lg transition-all ${
+        className={`pointer-events-auto flex max-w-full items-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-lg transition-all ${
           isError ? "bg-terracotta text-ivory" : "bg-forest text-ivory"
         }`}
       >
         <span className="text-base leading-none">{isError ? "⚠" : "✓"}</span>
-        {toast.message}
+        <span className="min-w-0 break-words">{toast.message}</span>
       </div>
     </div>
   );
@@ -477,8 +477,15 @@ export default function AdminOrdersPage() {
     selected?.status === "cancelled" ||
     (selected?.status === "returned" && !!selected?.returnInfo?.refundRequired);
 
+  // Shared input styling. text-base on mobile stops iOS Safari zooming into
+  // the field on focus (it zooms when font-size is under 16px).
+  const inputBase =
+    "w-full rounded-full border border-gold/30 bg-white px-4 py-2.5 text-base outline-none focus:border-forest sm:py-2 sm:text-sm";
+  const textareaBase =
+    "w-full rounded-xl2 border border-gold/30 bg-white px-4 py-2 text-base outline-none sm:text-sm";
+
   return (
-    <div>
+    <div className="overflow-x-hidden">
       <Toast toast={toast} onClose={() => setToast(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -491,14 +498,15 @@ export default function AdminOrdersPage() {
           placeholder="Search by name, phone, order #, tracking ID..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest sm:w-80"
+          className="w-full rounded-full border border-gold/30 bg-white px-4 py-2.5 text-base outline-none focus:border-forest sm:w-80 sm:py-2 sm:text-sm"
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      {/* Status filters: one scrollable row on mobile, wrapping on larger screens */}
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-2 sm:flex-wrap sm:overflow-visible sm:pb-0">
         <button
           onClick={() => setFilter("")}
-          className={`rounded-full border px-4 py-1.5 text-xs font-semibold ${filter === "" ? "border-forest bg-forest text-ivory" : "border-gold/30 text-ink/70"}`}
+          className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold sm:py-1.5 ${filter === "" ? "border-forest bg-forest text-ivory" : "border-gold/30 text-ink/70"}`}
         >
           All
         </button>
@@ -506,15 +514,15 @@ export default function AdminOrdersPage() {
           <button
             key={s}
             onClick={() => setFilter(s)}
-            className={`rounded-full border px-4 py-1.5 text-xs font-semibold capitalize ${filter === s ? "border-forest bg-forest text-ivory" : "border-gold/30 text-ink/70"}`}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold capitalize sm:py-1.5 ${filter === s ? "border-forest bg-forest text-ivory" : "border-gold/30 text-ink/70"}`}
           >
             {statusLabel(s)}
           </button>
         ))}
       </div>
 
-      {/* Desktop table */}
-      <div className="mt-6 hidden overflow-x-auto rounded-xl2 border border-gold/15 bg-white shadow-card md:block">
+      {/* Desktop table (lg and up) */}
+      <div className="mt-6 hidden overflow-x-auto rounded-xl2 border border-gold/15 bg-white shadow-card lg:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-gold/15 bg-champagne/50 text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -579,7 +587,7 @@ export default function AdminOrdersPage() {
                     <p className="text-xs text-muted">{formatOrderTime(o.createdAt)}</p>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <div className="flex justify-end gap-3">
+                    <div className="flex justify-end gap-3 whitespace-nowrap">
                       <a
                         href={toWhatsAppLink(o.customer.phone, buildWhatsAppMessage(o))}
                         target="_blank"
@@ -613,15 +621,15 @@ export default function AdminOrdersPage() {
         </table>
       </div>
 
-      {/* Mobile card list */}
-      <div className="mt-6 space-y-3 md:hidden">
+      {/* Mobile / tablet card list (below lg) */}
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:hidden">
         {loading ? (
-          <p className="py-8 text-center text-sm text-muted">Loading...</p>
+          <p className="col-span-full py-8 text-center text-sm text-muted">Loading...</p>
         ) : filtered.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted">No orders found.</p>
+          <p className="col-span-full py-8 text-center text-sm text-muted">No orders found.</p>
         ) : (
           filtered.map((o) => (
-            <div key={o._id} className="rounded-2xl border border-gold/15 bg-white p-4 shadow-card">
+            <div key={o._id} className="min-w-0 rounded-2xl border border-gold/15 bg-white p-4 shadow-card">
               <div
                 onClick={() => openOrder(o)}
                 role="button"
@@ -633,8 +641,8 @@ export default function AdminOrdersPage() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold text-ink truncate">{o.orderNumber}</p>
-                    <p className="mt-0.5 text-sm text-ink/70 truncate">{o.customer.name}</p>
+                    <p className="truncate font-semibold text-ink">{o.orderNumber}</p>
+                    <p className="mt-0.5 truncate text-sm text-ink/70">{o.customer.name}</p>
                     <a
                       href={toWhatsAppLink(o.customer.phone)}
                       target="_blank"
@@ -673,7 +681,7 @@ export default function AdminOrdersPage() {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-gold/10 pt-3 text-sm">
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-gold/10 pt-3 text-sm">
                   <span className="text-muted">
                     {formatOrderDate(o.createdAt)}, {formatOrderTime(o.createdAt)}
                   </span>
@@ -681,24 +689,24 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <a
                   href={toWhatsAppLink(o.customer.phone, buildWhatsAppMessage(o))}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 rounded-full bg-forest py-2 text-center text-xs font-semibold text-ivory"
+                  className="col-span-2 rounded-full bg-forest py-2.5 text-center text-xs font-semibold text-ivory"
                 >
                   WhatsApp update
                 </a>
                 <Link
                   href={`/admin/orders/${o._id}/label`}
-                  className="flex-1 rounded-full border border-terracotta/40 py-2 text-center text-xs font-semibold text-terracotta"
+                  className="rounded-full border border-terracotta/40 py-2.5 text-center text-xs font-semibold text-terracotta"
                 >
-                  Print shipping label
+                  Shipping label
                 </Link>
                 <Link
                   href={`/admin/orders/${o._id}/label-sheet`}
-                  className="flex-1 rounded-full border border-forest/40 py-2 text-center text-xs font-semibold text-forest"
+                  className="rounded-full border border-forest/40 py-2.5 text-center text-xs font-semibold text-forest"
                 >
                   Full-sheet label
                 </Link>
@@ -719,7 +727,7 @@ export default function AdminOrdersPage() {
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase text-muted">Customer</p>
                 <p className="mt-1 text-sm text-ink">{selected.customer.name}</p>
                 <a
@@ -743,11 +751,11 @@ export default function AdminOrdersPage() {
                     </a>
                   </p>
                 )}
-                {selected.customer.email && <p className="text-sm text-ink/70 break-all">{selected.customer.email}</p>}
+                {selected.customer.email && <p className="break-all text-sm text-ink/70">{selected.customer.email}</p>}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase text-muted">Delivery Address</p>
-                <p className="mt-1 text-sm text-ink/70">
+                <p className="mt-1 break-words text-sm text-ink/70">
                   {selected.customer.address}, {selected.customer.city} {selected.customer.pincode}, {selected.customer.state}
                 </p>
               </div>
@@ -814,18 +822,18 @@ export default function AdminOrdersPage() {
 
             <div className="leaf-divider my-5" />
 
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs font-semibold uppercase text-muted">Update Status</p>
-              <div className="flex gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
                 <Link
                   href={`/admin/orders/${selected._id}/label`}
-                  className="rounded-full border border-terracotta/40 px-4 py-1.5 text-xs font-semibold text-terracotta"
+                  className="rounded-full border border-terracotta/40 px-4 py-2 text-center text-xs font-semibold text-terracotta sm:py-1.5"
                 >
                   Print shipping label
                 </Link>
                 <Link
                   href={`/admin/orders/${selected._id}/label-sheet`}
-                  className="rounded-full border border-forest/40 px-4 py-1.5 text-xs font-semibold text-forest"
+                  className="rounded-full border border-forest/40 px-4 py-2 text-center text-xs font-semibold text-forest sm:py-1.5"
                 >
                   Full-sheet label
                 </Link>
@@ -856,13 +864,13 @@ export default function AdminOrdersPage() {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="e.g. Item out of stock, customer requested cancellation..."
-                  className="mt-2 w-full rounded-xl2 border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-terracotta"
+                  className={`mt-2 ${textareaBase} focus:border-terracotta`}
                 />
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     onClick={confirmCancel}
                     disabled={updating}
-                    className="rounded-full bg-terracotta px-5 py-2 text-xs font-semibold text-ivory disabled:opacity-60"
+                    className="w-full rounded-full bg-terracotta px-5 py-2.5 text-xs font-semibold text-ivory disabled:opacity-60 sm:w-auto sm:py-2"
                   >
                     {updating ? "Cancelling..." : "Confirm cancellation"}
                   </button>
@@ -871,7 +879,7 @@ export default function AdminOrdersPage() {
                       setShowCancelForm(false);
                       setCancelReason("");
                     }}
-                    className="rounded-full border border-gold/30 px-5 py-2 text-xs font-semibold text-ink/70"
+                    className="w-full rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-ink/70 sm:w-auto sm:py-2"
                   >
                     Back
                   </button>
@@ -889,10 +897,10 @@ export default function AdminOrdersPage() {
                   value={returnReason}
                   onChange={(e) => setReturnReason(e.target.value)}
                   placeholder="e.g. Damaged item, wrong product, size issue..."
-                  className="mt-2 w-full rounded-xl2 border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-terracotta"
+                  className={`mt-2 ${textareaBase} focus:border-terracotta`}
                 />
                 <p className="mt-3 text-xs font-semibold text-terracotta">Is a refund needed?</p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                   {[
                     { label: "Yes, refund needed", value: true },
                     { label: "No refund", value: false },
@@ -901,7 +909,7 @@ export default function AdminOrdersPage() {
                       key={opt.label}
                       type="button"
                       onClick={() => setReturnRefund(opt.value)}
-                      className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                      className={`w-full rounded-full border px-4 py-2.5 text-xs font-semibold transition sm:w-auto sm:py-2 ${
                         returnRefund === opt.value
                           ? "border-forest bg-forest text-ivory"
                           : "border-gold/30 bg-white text-ink/70 hover:bg-champagne"
@@ -918,11 +926,11 @@ export default function AdminOrdersPage() {
                     ? "The customer will see the return message with no refund on the Track Order page."
                     : ""}
                 </p>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     onClick={confirmReturn}
                     disabled={updating}
-                    className="rounded-full bg-terracotta px-5 py-2 text-xs font-semibold text-ivory disabled:opacity-60"
+                    className="w-full rounded-full bg-terracotta px-5 py-2.5 text-xs font-semibold text-ivory disabled:opacity-60 sm:w-auto sm:py-2"
                   >
                     {updating ? "Saving..." : "Confirm return"}
                   </button>
@@ -932,7 +940,7 @@ export default function AdminOrdersPage() {
                       setReturnReason("");
                       setReturnRefund(null);
                     }}
-                    className="rounded-full border border-gold/30 px-5 py-2 text-xs font-semibold text-ink/70"
+                    className="w-full rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-ink/70 sm:w-auto sm:py-2"
                   >
                     Back
                   </button>
@@ -943,7 +951,7 @@ export default function AdminOrdersPage() {
             {selected.status === "cancelled" && selected.cancellation?.reason && (
               <div className="mt-3 rounded-xl2 border border-terracotta/20 bg-terracotta/5 p-4">
                 <p className="text-xs font-semibold uppercase text-terracotta">Cancellation Reason</p>
-                <p className="mt-1 text-sm text-ink/80">{selected.cancellation.reason}</p>
+                <p className="mt-1 break-words text-sm text-ink/80">{selected.cancellation.reason}</p>
                 {selected.cancellation.cancelledAt && (
                   <p className="mt-1 text-xs text-muted">
                     Cancelled on{" "}
@@ -960,7 +968,7 @@ export default function AdminOrdersPage() {
             {selected.status === "returned" && selected.returnInfo?.reason && (
               <div className="mt-3 rounded-xl2 border border-terracotta/20 bg-terracotta/5 p-4">
                 <p className="text-xs font-semibold uppercase text-terracotta">Return Reason</p>
-                <p className="mt-1 text-sm text-ink/80">{selected.returnInfo.reason}</p>
+                <p className="mt-1 break-words text-sm text-ink/80">{selected.returnInfo.reason}</p>
                 {selected.returnInfo.returnedAt && (
                   <p className="mt-1 text-xs text-muted">
                     Returned on {formatOrderDate(selected.returnInfo.returnedAt, true)}
@@ -988,15 +996,15 @@ export default function AdminOrdersPage() {
                 rows={5}
                 value={waMessage}
                 onChange={(e) => setWaMessage(e.target.value)}
-                className="mt-2 w-full rounded-xl2 border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                className={`mt-2 ${textareaBase} focus:border-forest`}
               />
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <a
                   href={toWhatsAppLink(selected.customer.phone, waMessage)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setNotifyFor(null)}
-                  className="rounded-full bg-forest px-5 py-2 text-xs font-semibold text-ivory shadow-card hover:bg-forest-light"
+                  className="w-full rounded-full bg-forest px-5 py-2.5 text-center text-xs font-semibold text-ivory shadow-card hover:bg-forest-light sm:w-auto sm:py-2"
                 >
                   Send on WhatsApp
                 </a>
@@ -1006,7 +1014,7 @@ export default function AdminOrdersPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setNotifyFor(null)}
-                    className="rounded-full border border-forest/40 px-5 py-2 text-xs font-semibold text-forest hover:bg-champagne"
+                    className="w-full rounded-full border border-forest/40 px-5 py-2.5 text-center text-xs font-semibold text-forest hover:bg-champagne sm:w-auto sm:py-2"
                   >
                     Send to alternate number
                   </a>
@@ -1014,7 +1022,7 @@ export default function AdminOrdersPage() {
                 <button
                   type="button"
                   onClick={() => setWaMessage(buildWhatsAppMessage(selected))}
-                  className="rounded-full border border-gold/30 px-4 py-2 text-xs font-semibold text-ink/70 hover:bg-champagne"
+                  className="w-full rounded-full border border-gold/30 px-4 py-2.5 text-xs font-semibold text-ink/70 hover:bg-champagne sm:w-auto sm:py-2"
                 >
                   Reset message
                 </button>
@@ -1065,12 +1073,12 @@ export default function AdminOrdersPage() {
                       <p className="mt-1 text-xs text-ink/70">Method: {selected.refund.method}</p>
                     )}
                     {selected.refund.razorpayRefundId && (
-                      <p className="mt-1 text-xs text-ink/70">
+                      <p className="mt-1 break-all text-xs text-ink/70">
                         Razorpay Refund ID: {selected.refund.razorpayRefundId}
                       </p>
                     )}
                     {selected.refund.note && (
-                      <p className="mt-1 text-xs text-ink/70">{selected.refund.note}</p>
+                      <p className="mt-1 break-words text-xs text-ink/70">{selected.refund.note}</p>
                     )}
                     {selected.refund.refundedAt && (
                       <p className="mt-1 text-xs text-muted">
@@ -1088,7 +1096,7 @@ export default function AdminOrdersPage() {
                     {selected.refund?.status === "failed" && (
                       <div className="mb-3 rounded-xl2 border border-terracotta/30 bg-terracotta/5 p-4">
                         <p className="text-sm font-semibold text-terracotta">Previous refund attempt failed</p>
-                        <p className="mt-1 text-xs text-ink/70">{selected.refund.note}</p>
+                        <p className="mt-1 break-words text-xs text-ink/70">{selected.refund.note}</p>
                         <p className="mt-2 text-xs text-muted">Check your Razorpay dashboard, then try again below.</p>
                       </div>
                     )}
@@ -1104,11 +1112,12 @@ export default function AdminOrdersPage() {
                         <label className="text-xs font-medium text-ink/70">Refund amount (₹)</label>
                         <input
                           type="number"
+                          inputMode="decimal"
                           min="0"
                           max={selected.total}
                           value={refundAmount}
                           onChange={(e) => setRefundAmount(e.target.value)}
-                          className="mt-1 w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                          className={`mt-1 ${inputBase}`}
                         />
                       </div>
 
@@ -1120,7 +1129,7 @@ export default function AdminOrdersPage() {
                             placeholder="e.g. UPI, Bank transfer"
                             value={refundMethod}
                             onChange={(e) => setRefundMethod(e.target.value)}
-                            className="mt-1 w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                            className={`mt-1 ${inputBase}`}
                           />
                         </div>
                       )}
@@ -1132,7 +1141,7 @@ export default function AdminOrdersPage() {
                           placeholder="Internal note, not shown to customer"
                           value={refundNote}
                           onChange={(e) => setRefundNote(e.target.value)}
-                          className="mt-1 w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                          className={`mt-1 ${inputBase}`}
                         />
                       </div>
 
@@ -1140,7 +1149,7 @@ export default function AdminOrdersPage() {
                         <button
                           onClick={saveRefund}
                           disabled={updating}
-                          className="rounded-full bg-forest px-5 py-2 text-xs font-semibold text-ivory shadow-card disabled:opacity-60"
+                          className="w-full rounded-full bg-forest px-5 py-2.5 text-xs font-semibold text-ivory shadow-card disabled:opacity-60 sm:w-auto sm:py-2"
                         >
                           {updating ? "Processing..." : "Process refund"}
                         </button>
@@ -1171,7 +1180,7 @@ export default function AdminOrdersPage() {
                 <select
                   value={tracking.courier}
                   onChange={(e) => setTracking((t) => ({ ...t, courier: e.target.value }))}
-                  className="mt-1 w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                  className={`mt-1 ${inputBase}`}
                 >
                   <option value="">Select courier</option>
                   {courierOptions.map((c) => (
@@ -1191,7 +1200,7 @@ export default function AdminOrdersPage() {
                   placeholder="e.g. 1234567890"
                   value={tracking.trackingNumber}
                   onChange={(e) => setTracking((t) => ({ ...t, trackingNumber: e.target.value }))}
-                  className="mt-1 w-full rounded-full border border-gold/30 bg-white px-4 py-2 text-sm outline-none focus:border-forest"
+                  className={`mt-1 ${inputBase}`}
                 />
               </div>
               {selected.tracking?.trackingUrl && (
@@ -1208,11 +1217,11 @@ export default function AdminOrdersPage() {
                 </div>
               )}
             </div>
-            <div className="mt-3 flex items-center gap-3">
+            <div className="mt-3 flex">
               <button
                 onClick={saveTracking}
                 disabled={updating}
-                className="rounded-full bg-forest px-5 py-2 text-xs font-semibold text-ivory shadow-card disabled:opacity-60"
+                className="w-full rounded-full bg-forest px-5 py-2.5 text-xs font-semibold text-ivory shadow-card disabled:opacity-60 sm:w-auto sm:py-2"
               >
                 {updating ? "Saving..." : "Save tracking"}
               </button>
@@ -1224,7 +1233,7 @@ export default function AdminOrdersPage() {
             {!showDeleteConfirm ? (
               <button
                 onClick={() => setShowDeleteConfirm(true)}
-                className="mt-2 rounded-full border border-terracotta/40 px-5 py-2 text-xs font-semibold text-terracotta hover:bg-terracotta/5"
+                className="mt-2 w-full rounded-full border border-terracotta/40 px-5 py-2.5 text-xs font-semibold text-terracotta hover:bg-terracotta/5 sm:w-auto sm:py-2"
               >
                 Delete order
               </button>
@@ -1237,17 +1246,17 @@ export default function AdminOrdersPage() {
                   This can't be undone. The order record, tracking info, and history will all be
                   removed. This does not automatically restock items — do that manually if needed.
                 </p>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     onClick={deleteOrder}
                     disabled={deleting}
-                    className="rounded-full bg-terracotta px-5 py-2 text-xs font-semibold text-ivory disabled:opacity-60"
+                    className="w-full rounded-full bg-terracotta px-5 py-2.5 text-xs font-semibold text-ivory disabled:opacity-60 sm:w-auto sm:py-2"
                   >
                     {deleting ? "Deleting..." : "Yes, delete permanently"}
                   </button>
                   <button
                     onClick={() => setShowDeleteConfirm(false)}
-                    className="rounded-full border border-gold/30 px-5 py-2 text-xs font-semibold text-ink/70"
+                    className="w-full rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-ink/70 sm:w-auto sm:py-2"
                   >
                     Cancel
                   </button>
@@ -1276,7 +1285,7 @@ export default function AdminOrdersPage() {
             onClick={(e) => e.stopPropagation()}
             className="max-h-[85vh] max-w-full rounded-xl2 object-contain shadow-2xl"
           />
-          <p className="absolute bottom-6 left-1/2 -translate-x-1/2 text-sm text-ivory/90">
+          <p className="absolute bottom-6 left-1/2 w-[90%] max-w-md -translate-x-1/2 truncate text-center text-sm text-ivory/90">
             {zoomImage.alt}
           </p>
         </div>
