@@ -2,14 +2,9 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
-// FIXED: this file used to have its own local copy of generateOrderNumber()
-// built on Order.countDocuments(), identical to the buggy version that used
-// to live in lib/createOrderFromPending.js. Two separate copies of the same
-// non-atomic logic meant fixing one path (Razorpay orders) would NOT have
-// fixed this one (COD/manual admin-created orders) — they'd have kept
-// colliding independently. Now both routes share the single atomic
-// implementation below.
 import { generateOrderNumber } from "@/lib/createOrderFromPending";
+import { cartWeightKg } from "@/lib/shipping";
+import { resolveCourierQuote, buildCourierSnapshot, ShippingError } from "@/lib/courierServer";
 
 export async function GET(req) {
   try {
@@ -35,7 +30,8 @@ export async function POST(req) {
   try {
     await connectDB();
     const body = await req.json();
-    const { customer, items, paymentMethod, shippingFee = 0 } = body;
+    const { customer, items, paymentMethod, courierId } = body;
+    let shippingFee = body.shippingFee ?? 0;
 
     if (!customer?.name || !customer?.phone || !customer?.address) {
       return NextResponse.json({ error: "Name, phone and address are required." }, { status: 400 });
@@ -47,6 +43,7 @@ export async function POST(req) {
     // Validate stock and compute totals server-side
     let subtotal = 0;
     const validatedItems = [];
+    const weightLines = [];
 
     for (const item of items) {
       const product = await Product.findById(item.productId);
@@ -60,6 +57,7 @@ export async function POST(req) {
       const firstImage = product.media?.find((m) => m.type === "image");
 
       subtotal += product.price * item.quantity;
+      weightLines.push({ weight: product.weight, quantity: item.quantity });
       validatedItems.push({
         product: product._id,
         name: product.name,
@@ -71,11 +69,32 @@ export async function POST(req) {
       });
     }
 
+    // Courier: optional on this route. When a courierId is sent, the charge
+    // is computed server-side from the admin's rates and saved as a snapshot.
+    // Without one, the shippingFee from the request is used as before.
+    let shippingInfo = null;
+    if (courierId) {
+      try {
+        const resolved = await resolveCourierQuote({
+          courierId,
+          state: customer.state,
+          weightKg: cartWeightKg(weightLines),
+        });
+        if (resolved.mode === "courier") {
+          shippingFee = resolved.quote.charge;
+          shippingInfo = buildCourierSnapshot(resolved.quote);
+        }
+      } catch (err) {
+        if (err instanceof ShippingError) {
+          return NextResponse.json({ error: err.message }, { status: 400 });
+        }
+        throw err;
+      }
+    }
+
     const total = subtotal + Number(shippingFee || 0);
 
-    // Retry on the rare chance of an orderNumber clash (same defensive
-    // backstop used in createOrderFromPending.js), since this route can
-    // run concurrently with Razorpay order creation for the same day.
+    // Retry on the rare chance of an orderNumber clash.
     let order;
     let attempts = 0;
     while (true) {
@@ -88,6 +107,7 @@ export async function POST(req) {
           items: validatedItems,
           subtotal,
           shippingFee,
+          shippingInfo,
           total,
           paymentMethod: paymentMethod || "COD",
           status: "pending",

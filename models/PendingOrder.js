@@ -12,9 +12,12 @@ const PendingOrderSchema = new mongoose.Schema(
     customer: { type: Object, required: true },
     items: { type: Array, required: true }, // raw cart items: [{ productId, name, price, quantity }]
     shippingFee: { type: Number, default: 0 },
+    // Frozen courier quote (name, rate, weight, charge, delivery time) taken
+    // when the customer paid. Copied onto the Order so it can never change.
+    courierSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
     amount: { type: Number, required: true }, // paise, what was actually charged
-    // Deterministic fingerprint of { customer.phone, items, amount } used
-    // to detect resubmits of the exact same checkout attempt (double
+    // Deterministic fingerprint of { customer.phone, items, amount, courierId }
+    // used to detect resubmits of the exact same checkout attempt (double
     // click, back button, retrying after a slow/failed-looking gateway).
     // Indexed so the dedup lookup in create-order stays fast as this
     // collection grows.

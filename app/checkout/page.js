@@ -9,14 +9,11 @@ import { useCart } from "@/context/CartContext";
 import { INDIAN_STATES } from "@/lib/indianStates";
 import { calculateShippingFee, cartWeightKg, HEAVY_CART_KG } from "@/lib/shipping";
 
-// Turns a stored phone number into a dialable / WhatsApp-ready number.
-// Bare 10-digit numbers are assumed to be Indian and get the +91 country code.
 function toDigits(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
-// Last 10 digits of whatever the customer typed (handles +91 / spaces / dashes).
 function last10(phone) {
   return String(phone || "").replace(/\D/g, "").slice(-10);
 }
@@ -27,7 +24,7 @@ export default function CheckoutPage() {
   const [form, setForm] = useState({
     name: "",
     phone: "",
-    alternatePhone: "", // optional
+    alternatePhone: "",
     email: "",
     address: "",
     city: "",
@@ -44,11 +41,14 @@ export default function CheckoutPage() {
     storeName: "KMC Iyarkai Creation",
   });
 
-  // Product weights, keyed by productId. Cart items don't carry weight, so we
-  // look it up once per product. weightsReady stays false until the lookup
-  // finishes so the shipping fee never flashes a too-low value.
   const [weights, setWeights] = useState({});
   const [weightsReady, setWeightsReady] = useState(false);
+
+  // Courier partners
+  const [quotes, setQuotes] = useState([]);
+  const [hasCouriers, setHasCouriers] = useState(false);
+  const [quotesReady, setQuotesReady] = useState(false);
+  const [courierId, setCourierId] = useState("");
 
   useEffect(() => {
     fetch("/api/settings")
@@ -85,9 +85,6 @@ export default function CheckoutPage() {
     };
   }, [items, hydrated, weights]);
 
-  // Only offer the states that have a shipping rate set in Settings.
-  // If no state rates are configured at all (or none match the state list),
-  // fall back to every state so checkout never ends up with an empty dropdown.
   const restrictedToConfigured = useMemo(() => {
     const configured = new Set(
       (settings.stateShippingRates || [])
@@ -102,19 +99,15 @@ export default function CheckoutPage() {
     const configured = new Set(
       (settings.stateShippingRates || []).map((r) => r.state?.trim().toLowerCase())
     );
-    // Keep the standard state names / order from INDIAN_STATES
     return INDIAN_STATES.filter((s) => configured.has(s.toLowerCase()));
   }, [settings.stateShippingRates, restrictedToConfigured]);
 
-  // If the selected state isn't deliverable (e.g. the default "Tamil Nadu" has
-  // no rate), switch to the first available one.
   useEffect(() => {
     if (availableStates.length > 0 && !availableStates.includes(form.state)) {
       setForm((f) => ({ ...f, state: availableStates[0] }));
     }
   }, [availableStates, form.state]);
 
-  // Total cart weight in kg (products without a weight count as 0).
   const weightKg = useMemo(
     () =>
       cartWeightKg(
@@ -123,14 +116,44 @@ export default function CheckoutPage() {
     [items, weights]
   );
 
-  // State rate (or default fee), free-shipping threshold, and the 6 kg
-  // double-charge rule all live in lib/shipping.js (shared with the server).
+  // Load courier quotes for the chosen state + cart weight
+  useEffect(() => {
+    if (!hydrated || !weightsReady) return;
+    let cancelled = false;
+    setQuotesReady(false);
+    fetch(`/api/couriers/quote?state=${encodeURIComponent(form.state)}&weightKg=${weightKg}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return;
+        const list = d.quotes || [];
+        setQuotes(list);
+        setHasCouriers(!!d.hasCouriers);
+        setCourierId((prev) => {
+          if (list.some((q) => q.courierId === prev && q.available)) return prev;
+          const first = list.find((q) => q.available);
+          return first ? first.courierId : "";
+        });
+        setQuotesReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setQuotes([]);
+        setHasCouriers(false);
+        setQuotesReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, weightsReady, weightKg, form.state]);
+
+  // Legacy shipping logic (used only when no active couriers exist)
   const shipping = useMemo(
     () => calculateShippingFee({ subtotal, weightKg, settings, state: form.state }),
     [subtotal, weightKg, settings, form.state]
   );
 
-  const shippingFee = shipping.fee;
+  const selectedQuote = quotes.find((q) => q.courierId === courierId && q.available) || null;
+  const shippingFee = hasCouriers ? selectedQuote?.charge ?? 0 : shipping.fee;
   const total = subtotal + shippingFee;
 
   function update(field, value) {
@@ -150,7 +173,6 @@ export default function CheckoutPage() {
       setError("Enter a valid 10-digit phone number.");
       return false;
     }
-    // Alternate number is optional, but if filled it must be valid.
     if (form.alternatePhone.trim()) {
       if (!/^\d{10}$/.test(last10(form.alternatePhone))) {
         setError("Enter a valid 10-digit alternate mobile number, or leave it blank.");
@@ -160,6 +182,10 @@ export default function CheckoutPage() {
         setError("Alternate mobile number must be different from your phone number.");
         return false;
       }
+    }
+    if (hasCouriers && !selectedQuote) {
+      setError("Please choose a courier partner for delivery.");
+      return false;
     }
     return true;
   }
@@ -176,23 +202,22 @@ export default function CheckoutPage() {
 
     setLoading(true);
     try {
-      // Normalise the alternate number (10 digits, or empty string when not given)
-      // so the same clean value is stored in the PendingOrder and the final Order.
       const customer = {
         ...form,
         alternatePhone: form.alternatePhone.trim() ? last10(form.alternatePhone) : "",
       };
 
-      // Send customer + cart + shippingFee up front so the server can save
-      // a PendingOrder against the Razorpay order id. That's what lets the
-      // order still get created via the webhook even if this tab closes
-      // before the payment success handler below ever runs.
-      // (The server recomputes the shipping fee itself and rejects the
-      // request if this amount doesn't match.)
+      // The server recomputes the courier charge and rejects the request
+      // if this amount doesn't match.
       const orderRes = await fetch("/api/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: total, customer, items, shippingFee }),
+        body: JSON.stringify({
+          amount: total,
+          customer,
+          items,
+          courierId: hasCouriers ? courierId : undefined,
+        }),
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok) throw new Error(orderData.error || "Failed to start payment.");
@@ -211,12 +236,8 @@ export default function CheckoutPage() {
           contact: form.phone,
           email: form.email,
         },
-        theme: { color: "#1f3d2b" }, // forest color
+        theme: { color: "#1f3d2b" },
         handler: async function (response) {
-          // Fast path: if the browser is still here, verify + create the
-          // order immediately for a snappy confirmation screen. If this
-          // never fires (tab closed, app killed, etc.), the Razorpay
-          // webhook creates the exact same order server-side instead.
           try {
             const verifyRes = await fetch("/api/razorpay/verify", {
               method: "POST",
@@ -245,7 +266,7 @@ export default function CheckoutPage() {
         },
       });
 
-      rzp.on("payment.failed", function (response) {
+      rzp.on("payment.failed", function () {
         setError("Payment failed. Please try again.");
         setLoading(false);
       });
@@ -260,6 +281,7 @@ export default function CheckoutPage() {
   if (!hydrated) return null;
 
   if (placedOrder) {
+    const deliveryTime = placedOrder.shippingInfo?.deliveryTime || settings.deliveryTime;
     return (
       <>
         <Navbar settings={settings} />
@@ -276,16 +298,22 @@ export default function CheckoutPage() {
             Save this number, or use your phone number, to track your order anytime.
           </p>
 
-          {(settings.deliveryTime || settings.phone || settings.whatsapp) && (
+          {(deliveryTime || settings.phone || settings.whatsapp) && (
             <div className="mt-6 rounded-xl2 border border-gold/20 bg-champagne/50 p-5 text-sm text-ink/80">
-              {settings.deliveryTime && (
+              {placedOrder.shippingInfo?.name && (
                 <p>
+                  Courier partner:{" "}
+                  <span className="font-semibold text-forest">{placedOrder.shippingInfo.name}</span>
+                </p>
+              )}
+              {deliveryTime && (
+                <p className={placedOrder.shippingInfo?.name ? "mt-2" : ""}>
                   Your order will be delivered within{" "}
-                  <span className="font-semibold text-forest">{settings.deliveryTime}</span>.
+                  <span className="font-semibold text-forest">{deliveryTime}</span>.
                 </p>
               )}
               {(settings.phone || settings.whatsapp) && (
-                <p className={settings.deliveryTime ? "mt-2" : ""}>
+                <p className={deliveryTime ? "mt-2" : ""}>
                   For any immediate enquiry, contact us
                   {settings.phone && (
                     <>
@@ -324,7 +352,6 @@ export default function CheckoutPage() {
             >
               Track Order
             </a>
-
             <a
               href="/products"
               className="rounded-full bg-forest px-8 py-3 text-sm font-semibold text-ivory shadow-soft hover:bg-forest-light"
@@ -346,7 +373,9 @@ export default function CheckoutPage() {
         <h1 className="font-display text-3xl font-bold text-forest">Checkout</h1>
 
         {items.length === 0 ? (
-          <p className="mt-8 text-muted">Your cart is empty. <a href="/products" className="text-forest underline">Shop now</a></p>
+          <p className="mt-8 text-muted">
+            Your cart is empty. <a href="/products" className="text-forest underline">Shop now</a>
+          </p>
         ) : (
           <form onSubmit={handleSubmit} className="mt-8 grid gap-10 md:grid-cols-3">
             <div className="space-y-4 md:col-span-2">
@@ -391,6 +420,53 @@ export default function CheckoutPage() {
                 </p>
               )}
 
+              {hasCouriers && (
+                <div>
+                  <p className="mb-2 text-sm font-semibold text-ink">
+                    Courier Partner <span className="text-terracotta">*</span>
+                  </p>
+                  {!quotesReady ? (
+                    <p className="text-xs text-muted">Loading courier options...</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {quotes.map((q) => (
+                        <label
+                          key={q.courierId}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+                            !q.available
+                              ? "cursor-not-allowed border-gold/20 bg-gray-50 opacity-60"
+                              : courierId === q.courierId
+                              ? "cursor-pointer border-forest bg-champagne/50"
+                              : "cursor-pointer border-gold/30 bg-white"
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <input
+                              type="radio"
+                              name="courier"
+                              disabled={!q.available}
+                              checked={courierId === q.courierId}
+                              onChange={() => setCourierId(q.courierId)}
+                            />
+                            <span>
+                              <span className="block font-semibold text-forest">{q.name}</span>
+                              <span className="block text-xs text-muted">
+                                {q.available
+                                  ? `${q.deliveryTime || ""}${q.deliveryTime ? " · " : ""}${q.rateLabel}`
+                                  : q.reason}
+                              </span>
+                            </span>
+                          </span>
+                          {q.available && (
+                            <span className="font-semibold text-forest">₹{q.charge}</span>
+                          )}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <p className="mb-2 text-sm font-semibold text-ink">Payment Method</p>
                 <p className="text-xs text-muted">
@@ -417,12 +493,14 @@ export default function CheckoutPage() {
                 <span>₹{subtotal}</span>
               </div>
               <div className="flex justify-between text-sm text-ink/80">
-                <span>Shipping ({form.state})</span>
                 <span>
-                  {!weightsReady ? "..." : shippingFee === 0 ? "Free" : `₹${shippingFee}`}
+                  Shipping ({hasCouriers && selectedQuote ? selectedQuote.name : form.state})
+                </span>
+                <span>
+                  {!weightsReady || !quotesReady ? "..." : shippingFee === 0 ? "Free" : `₹${shippingFee}`}
                 </span>
               </div>
-              {weightsReady && shipping.isHeavy && !shipping.isFree && (
+              {!hasCouriers && weightsReady && shipping.isHeavy && !shipping.isFree && (
                 <p className="mt-1 text-xs text-gold-dark">
                   Heavy order ({weightKg} kg): orders of {HEAVY_CART_KG} kg or more have double
                   shipping (₹{shipping.baseFee} × 2).
@@ -434,7 +512,7 @@ export default function CheckoutPage() {
               </div>
               <button
                 type="submit"
-                disabled={loading || !weightsReady}
+                disabled={loading || !weightsReady || !quotesReady || (hasCouriers && !selectedQuote)}
                 className="mt-6 w-full rounded-full bg-forest px-8 py-3.5 text-sm font-semibold text-ivory shadow-soft transition hover:bg-forest-light disabled:opacity-60"
               >
                 {loading ? "Processing..." : "Pay & Place Order"}

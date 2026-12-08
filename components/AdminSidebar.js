@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin/categories", label: "Categories", icon: "☰" },
   { href: "/admin/banners", label: "Banners", icon: "🖼" },
   { href: "/admin/orders", label: "Orders", icon: "🧾" },
+  { href: "/admin/couriers", label: "Couriers", icon: "🚚" },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: "💬" },
   { href: "/admin/inventory", label: "Inventory", icon: "📦" },
   { href: "/admin/settings", label: "Settings", icon: "⚙️" },
@@ -81,7 +82,7 @@ export default function AdminSidebar({ open, setOpen }) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-2 px-3">
+        <nav className="flex-1 space-y-2 overflow-y-auto px-3">
           {NAV.map((item) => {
             const active =
               item.href === "/admin"

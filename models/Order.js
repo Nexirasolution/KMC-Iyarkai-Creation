@@ -24,6 +24,24 @@ const TrackingSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Frozen copy of the courier the customer chose at checkout. Saved once when
+// the order is confirmed, so later rate/courier edits never change this order.
+const ShippingInfoSchema = new mongoose.Schema(
+  {
+    courierId: { type: String, default: "" },
+    name: { type: String, default: "" },
+    pricingType: { type: String, default: "" }, // "per_block" | "per_kg"
+    rate: { type: Number, default: 0 },
+    blockWeightKg: { type: Number, default: 0 },
+    blocks: { type: Number, default: 0 },
+    weightKg: { type: Number, default: 0 },
+    billableWeightKg: { type: Number, default: 0 },
+    charge: { type: Number, default: 0 },
+    deliveryTime: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
 const CancellationSchema = new mongoose.Schema(
   {
     reason: { type: String, default: "" },
@@ -74,7 +92,10 @@ const OrderSchema = new mongoose.Schema(
     },
     items: { type: [OrderItemSchema], required: true },
     subtotal: { type: Number, required: true },
+    // Equals the courier charge when a courier was selected at checkout.
     shippingFee: { type: Number, default: 0 },
+    // Courier chosen by the customer (null for old orders / legacy checkout).
+    shippingInfo: { type: ShippingInfoSchema, default: null },
     total: { type: Number, required: true },
     paymentMethod: {
       type: String,

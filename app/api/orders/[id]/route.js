@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
 import Settings from "@/models/Settings";
+import Courier from "@/models/Courier";
 import { getRazorpay } from "@/lib/razorpay";
 import { buildTrackingUrl } from "@/lib/tracking";
 import { attachWeights } from "@/lib/orderWeight";
@@ -99,16 +100,23 @@ export async function PUT(req, { params }) {
         return NextResponse.json({ error: "Choose a courier partner." }, { status: 400 });
       }
 
-      // The tracking link is built from the chosen courier's URL template in Settings.
-      const settings = await Settings.findOne().lean();
-      const courier = (settings?.couriers || []).find((c) => c.name === courierName);
-
-      // Fall back to the legacy single courier if it matches (old data).
-      const template =
-        courier?.trackingUrlTemplate ||
-        (courierName && courierName === (settings?.courier || "").trim()
-          ? (settings?.trackingUrlTemplate || "").trim()
-          : "");
+      // The tracking link is built from the courier's URL template. Look in
+      // the Courier collection first (new system), then fall back to the
+      // Settings couriers / legacy single courier (old data).
+      let template = "";
+      if (courierName) {
+        const managed = await Courier.findOne({ name: courierName }).lean();
+        template = managed?.trackingUrlTemplate || "";
+      }
+      if (!template) {
+        const settings = await Settings.findOne().lean();
+        const courier = (settings?.couriers || []).find((c) => c.name === courierName);
+        template =
+          courier?.trackingUrlTemplate ||
+          (courierName && courierName === (settings?.courier || "").trim()
+            ? (settings?.trackingUrlTemplate || "").trim()
+            : "");
+      }
 
       order.tracking = {
         courier: trackingNumber ? courierName : "",
@@ -213,11 +221,8 @@ export async function DELETE(req, { params }) {
     const { id } = await params;
     const { searchParams } = new URL(req.url);
     // Pass ?restock=true to add the order's items back to stock before
-    // deleting — useful if the order is being deleted without ever having
-    // gone through "cancelled" (which already restocks on its own). This
-    // is opt-in rather than automatic, since restocking an order that was
-    // already cancelled (or already shipped/delivered) would double-count
-    // or misrepresent real inventory.
+    // deleting. Opt-in, since restocking an already-cancelled/delivered order
+    // would double-count or misrepresent real inventory.
     const shouldRestock = searchParams.get("restock") === "true";
 
     const order = await Order.findById(id);
