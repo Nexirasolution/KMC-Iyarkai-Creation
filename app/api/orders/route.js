@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
-import { generateOrderNumber } from "@/lib/createOrderFromPending";
+import { generateOrderNumber, productImageUrl } from "@/lib/createOrderFromPending";
 import { cartWeightKg } from "@/lib/shipping";
 import { resolveCourierQuote, buildCourierSnapshot, ShippingError } from "@/lib/courierServer";
 
@@ -22,6 +22,7 @@ export async function GET(req) {
     const orders = await cursor;
     return NextResponse.json({ orders });
   } catch (err) {
+    console.error("Fetch orders error:", err);
     return NextResponse.json({ error: "Failed to fetch orders." }, { status: 500 });
   }
 }
@@ -54,15 +55,13 @@ export async function POST(req) {
         return NextResponse.json({ error: `Insufficient stock for ${product.name}.` }, { status: 400 });
       }
 
-      const firstImage = product.media?.find((m) => m.type === "image");
-
       subtotal += product.price * item.quantity;
       weightLines.push({ weight: product.weight, quantity: item.quantity });
       validatedItems.push({
         product: product._id,
         name: product.name,
         sku: product.sku || "",
-        image: firstImage?.url || "",
+        image: productImageUrl(product),
         price: product.price,
         quantity: item.quantity,
         unit: product.unit,

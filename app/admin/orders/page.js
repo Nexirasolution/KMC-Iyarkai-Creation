@@ -237,9 +237,11 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     if (selected) {
       setTracking({
-        // Pre-select the saved courier; auto-pick if only one exists.
+        // Pre-select the saved courier, then the one the customer chose at
+        // checkout; auto-pick if only one exists.
         courier:
           selected.tracking?.courier ||
+          selected.shippingInfo?.name || // NEW
           (courierOptions.length === 1 ? courierOptions[0].name : ""),
         trackingNumber: selected.tracking?.trackingNumber || "",
       });
@@ -449,7 +451,8 @@ export default function AdminOrdersPage() {
     }
   }
 
-  // Search by order #, customer phone (main or alternate), customer name, or tracking ID.
+  // Search by order #, customer phone (main or alternate), customer name,
+  // tracking ID, or the courier the customer chose.
   const filtered = orders.filter((o) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -458,7 +461,8 @@ export default function AdminOrdersPage() {
       (o.customer?.phone || "").includes(q) ||
       (o.customer?.alternatePhone || "").includes(q) ||
       (o.customer?.name || "").toLowerCase().includes(q) ||
-      (o.tracking?.trackingNumber || "").toLowerCase().includes(q)
+      (o.tracking?.trackingNumber || "").toLowerCase().includes(q) ||
+      (o.shippingInfo?.name || "").toLowerCase().includes(q) // NEW
     );
   });
 
@@ -495,7 +499,7 @@ export default function AdminOrdersPage() {
         </div>
         <input
           type="text"
-          placeholder="Search by name, phone, order #, tracking ID..."
+          placeholder="Search by name, phone, order #, tracking ID, courier..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full rounded-full border border-gold/30 bg-white px-4 py-2.5 text-base outline-none focus:border-forest sm:w-80 sm:py-2 sm:text-sm"
@@ -544,7 +548,15 @@ export default function AdminOrdersPage() {
             ) : (
               filtered.map((o) => (
                 <tr key={o._id} className="border-b border-gold/10 last:border-0">
-                  <td className="px-4 py-3 font-semibold text-ink">{o.orderNumber}</td>
+                  <td className="px-4 py-3 font-semibold text-ink">
+                    {o.orderNumber}
+                    {/* NEW: courier chosen by the customer */}
+                    {o.shippingInfo?.name && (
+                      <p className="mt-0.5 text-xs font-normal text-forest">
+                        Courier: {o.shippingInfo.name}
+                      </p>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-ink/70">{o.customer.name}</td>
                   <td className="px-4 py-3 text-ink/70">
                     <a
@@ -664,6 +676,12 @@ export default function AdminOrdersPage() {
                         >
                           {o.customer.alternatePhone}
                         </a>
+                      </p>
+                    )}
+                    {/* NEW: courier chosen by the customer */}
+                    {o.shippingInfo?.name && (
+                      <p className="mt-0.5 truncate text-xs text-forest">
+                        Courier: {o.shippingInfo.name}
                       </p>
                     )}
                   </div>
@@ -807,6 +825,35 @@ export default function AdminOrdersPage() {
             <div className="mt-3 flex justify-between gap-3 border-t border-gold/15 pt-3 font-display text-sm font-bold text-forest">
               <span>Total ({selected.paymentMethod})</span>
               <span>₹{selected.total}</span>
+            </div>
+
+            {/* NEW: courier chosen by the customer at checkout */}
+            <div className="mt-3 rounded-xl2 border border-gold/20 bg-champagne/30 p-4">
+              <p className="text-xs font-semibold uppercase text-muted">Courier chosen by customer</p>
+              {selected.shippingInfo?.name ? (
+                <div className="mt-1 space-y-0.5 text-sm text-ink/80">
+                  <p>
+                    <span className="font-semibold text-forest">{selected.shippingInfo.name}</span>
+                    {selected.shippingInfo.deliveryTime ? ` · ${selected.shippingInfo.deliveryTime}` : ""}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Shipping charge: ₹{selected.shippingInfo.charge ?? selected.shippingFee}
+                    {selected.shippingInfo.billableWeightKg
+                      ? ` · Billable weight: ${selected.shippingInfo.billableWeightKg} kg`
+                      : ""}
+                    {selected.shippingInfo.pricingType === "per_block" && selected.shippingInfo.blocks
+                      ? ` (${selected.shippingInfo.blocks} × ${selected.shippingInfo.blockWeightKg} kg block @ ₹${selected.shippingInfo.rate})`
+                      : selected.shippingInfo.pricingType === "per_kg"
+                      ? ` (₹${selected.shippingInfo.rate}/kg)`
+                      : ""}
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-muted">
+                  No courier selected (older order or standard shipping). Shipping fee: ₹
+                  {selected.shippingFee || 0}
+                </p>
+              )}
             </div>
 
             <div className="mt-2 flex justify-between gap-3 text-sm text-ink/80">
