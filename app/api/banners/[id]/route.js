@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Banner from "@/models/Banner";
-import { deleteMediaFromCloudinary } from "@/lib/r2";
+import { deleteMediaFromR2 } from "@/lib/r2";
 
 export async function GET(req, { params }) {
   try {
@@ -11,6 +11,7 @@ export async function GET(req, { params }) {
     if (!banner) return NextResponse.json({ error: "Banner not found." }, { status: 404 });
     return NextResponse.json({ banner });
   } catch (err) {
+    console.error("Fetch banner error:", err);
     return NextResponse.json({ error: "Failed to fetch banner." }, { status: 500 });
   }
 }
@@ -29,7 +30,7 @@ export async function PUT(req, { params }) {
     if (!banner) return NextResponse.json({ error: "Banner not found." }, { status: 404 });
     return NextResponse.json({ banner });
   } catch (err) {
-    console.error(err);
+    console.error("Update banner error:", err);
     return NextResponse.json({ error: "Failed to update banner." }, { status: 500 });
   }
 }
@@ -42,8 +43,9 @@ export async function DELETE(req, { params }) {
     const banner = await Banner.findById(id);
     if (!banner) return NextResponse.json({ error: "Banner not found." }, { status: 404 });
 
+    // image.publicId holds the R2 object key
     if (banner.image?.publicId) {
-      await deleteMediaFromCloudinary(banner.image.publicId, "image");
+      await deleteMediaFromR2(banner.image.publicId);
     }
 
     await banner.deleteOne();
