@@ -2,6 +2,23 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 
+// Only these fields can be saved from the Settings page.
+const TEXT_FIELDS = [
+  "storeName",
+  "email",
+  "phone",
+  "whatsapp",
+  "address",
+  "deliveryTime",
+  "instagram",
+  "facebook",
+  "youtube",
+  "seoTitle",
+  "seoDescription",
+];
+const NUMBER_FIELDS = ["shippingFee", "freeShipping"];
+const BOOL_FIELDS = ["maintenanceMode"];
+
 async function getOrCreateSettings() {
   let settings = await Settings.findOne();
   if (!settings) settings = await Settings.create({});
@@ -14,6 +31,7 @@ export async function GET() {
     const settings = await getOrCreateSettings();
     return NextResponse.json({ settings });
   } catch (err) {
+    console.error("Fetch settings error:", err);
     return NextResponse.json({ error: "Failed to fetch settings." }, { status: 500 });
   }
 }
@@ -23,49 +41,30 @@ export async function POST(req) {
     await connectDB();
     const body = await req.json();
 
-    // Clean up state shipping rates: trim names, coerce fees, drop blank rows,
-    // and collapse duplicate states (last one wins) so lookups stay unambiguous.
-    if (Array.isArray(body.stateShippingRates)) {
-      const byState = new Map();
-      for (const row of body.stateShippingRates) {
-        const state = String(row?.state || "").trim();
-        if (!state) continue;
-        const fee = Number(row?.fee);
-        byState.set(state.toLowerCase(), { state, fee: Number.isFinite(fee) ? fee : 0 });
-      }
-      body.stateShippingRates = Array.from(byState.values());
+    const update = {};
+    for (const key of TEXT_FIELDS) {
+      if (typeof body[key] === "string") update[key] = body[key].trim();
     }
-
-    // Courier partners: trim, drop blank names, collapse duplicate names.
-    if (Array.isArray(body.couriers)) {
-      const byName = new Map();
-      for (const c of body.couriers) {
-        const name = String(c?.name || "").trim();
-        if (!name) continue;
-        byName.set(name.toLowerCase(), {
-          name,
-          trackingUrlTemplate: String(c?.trackingUrlTemplate || "").trim(),
-        });
+    for (const key of NUMBER_FIELDS) {
+      if (body[key] !== undefined) {
+        const n = Number(body[key]);
+        update[key] = Number.isFinite(n) && n >= 0 ? n : 0;
       }
-      body.couriers = Array.from(byName.values());
     }
-
-    // Legacy single courier fields: trim whitespace.
-    if (typeof body.courier === "string") body.courier = body.courier.trim();
-    if (typeof body.trackingUrlTemplate === "string") {
-      body.trackingUrlTemplate = body.trackingUrlTemplate.trim();
+    for (const key of BOOL_FIELDS) {
+      if (body[key] !== undefined) update[key] = !!body[key];
     }
 
     let settings = await Settings.findOne();
     if (settings) {
-      Object.assign(settings, body);
+      Object.assign(settings, update);
       await settings.save();
     } else {
-      settings = await Settings.create(body);
+      settings = await Settings.create(update);
     }
     return NextResponse.json({ settings });
   } catch (err) {
-    console.error(err);
+    console.error("Save settings error:", err);
     return NextResponse.json({ error: "Failed to save settings." }, { status: 500 });
   }
 }

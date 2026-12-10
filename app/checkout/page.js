@@ -8,7 +8,7 @@ import Footer from "@/components/Footer";
 import { useCart } from "@/context/CartContext";
 import { INDIAN_STATES } from "@/lib/indianStates";
 import { calculateShippingFee, cartWeightKg, HEAVY_CART_KG } from "@/lib/shipping";
-import { toGrams, formatWeight } from "@/lib/weight"; // NEW
+import { toGrams, formatWeight } from "@/lib/weight";
 
 function toDigits(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -38,14 +38,13 @@ export default function CheckoutPage() {
   const [settings, setSettings] = useState({
     shippingFee: 49,
     freeShipping: 999,
-    stateShippingRates: [],
     storeName: "KMC Iyarkai Creation",
   });
 
   const [weights, setWeights] = useState({});
   const [weightsReady, setWeightsReady] = useState(false);
 
-  // Courier partners
+  // Courier partners (managed in the Couriers section)
   const [quotes, setQuotes] = useState([]);
   const [hasCouriers, setHasCouriers] = useState(false);
   const [quotesReady, setQuotesReady] = useState(false);
@@ -86,29 +85,6 @@ export default function CheckoutPage() {
     };
   }, [items, hydrated, weights]);
 
-  const restrictedToConfigured = useMemo(() => {
-    const configured = new Set(
-      (settings.stateShippingRates || [])
-        .map((r) => r.state?.trim().toLowerCase())
-        .filter(Boolean)
-    );
-    return configured.size > 0 && INDIAN_STATES.some((s) => configured.has(s.toLowerCase()));
-  }, [settings.stateShippingRates]);
-
-  const availableStates = useMemo(() => {
-    if (!restrictedToConfigured) return INDIAN_STATES;
-    const configured = new Set(
-      (settings.stateShippingRates || []).map((r) => r.state?.trim().toLowerCase())
-    );
-    return INDIAN_STATES.filter((s) => configured.has(s.toLowerCase()));
-  }, [settings.stateShippingRates, restrictedToConfigured]);
-
-  useEffect(() => {
-    if (availableStates.length > 0 && !availableStates.includes(form.state)) {
-      setForm((f) => ({ ...f, state: availableStates[0] }));
-    }
-  }, [availableStates, form.state]);
-
   const weightKg = useMemo(
     () =>
       cartWeightKg(
@@ -117,7 +93,7 @@ export default function CheckoutPage() {
     [items, weights]
   );
 
-  // NEW: total parcel weight in grams, for display
+  // Total parcel weight in grams, for display
   const totalGrams = useMemo(
     () => items.reduce((sum, i) => sum + toGrams(weights[i.productId]) * i.quantity, 0),
     [items, weights]
@@ -153,7 +129,7 @@ export default function CheckoutPage() {
     };
   }, [hydrated, weightsReady, weightKg, form.state]);
 
-  // Legacy shipping logic (used only when no active couriers exist)
+  // Fallback shipping (used only when no active couriers exist)
   const shipping = useMemo(
     () => calculateShippingFee({ subtotal, weightKg, settings, state: form.state }),
     [subtotal, weightKg, settings, form.state]
@@ -163,6 +139,10 @@ export default function CheckoutPage() {
   const shippingFee = hasCouriers ? selectedQuote?.charge ?? 0 : shipping.fee;
   const total = subtotal + shippingFee;
 
+  // Couriers exist but none of them can deliver this cart to this state.
+  const noCourierAvailable =
+    hasCouriers && quotesReady && !quotes.some((q) => q.available);
+
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
   }
@@ -170,10 +150,6 @@ export default function CheckoutPage() {
   function validate() {
     if (items.length === 0) {
       setError("Your cart is empty.");
-      return false;
-    }
-    if (!availableStates.includes(form.state)) {
-      setError("Sorry, we don't deliver to the selected state. Please choose another state.");
       return false;
     }
     if (!/^\d{10}$/.test(last10(form.phone))) {
@@ -413,19 +389,13 @@ export default function CheckoutPage() {
                     onChange={(e) => update("state", e.target.value)}
                     className="w-full rounded-xl border border-gold/30 bg-white px-4 py-2.5 text-sm outline-none focus:border-forest"
                   >
-                    {availableStates.map((s) => (
+                    {INDIAN_STATES.map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
                 </label>
                 <Field label="Pincode" value={form.pincode} onChange={(v) => update("pincode", v)} />
               </div>
-
-              {restrictedToConfigured && (
-                <p className="text-xs text-muted">
-                  We currently deliver to: {availableStates.join(", ")}.
-                </p>
-              )}
 
               {hasCouriers && (
                 <div>
@@ -469,6 +439,12 @@ export default function CheckoutPage() {
                           )}
                         </label>
                       ))}
+                      {noCourierAvailable && (
+                        <p className="text-xs text-terracotta">
+                          Sorry, none of our courier partners can deliver this order to {form.state}.
+                          Try a different state or reduce the order weight.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -487,7 +463,6 @@ export default function CheckoutPage() {
             <div className="h-fit rounded-xl2 border border-gold/15 bg-white p-6 shadow-card">
               <h2 className="font-display text-lg font-bold text-forest">Order Summary</h2>
 
-              {/* NEW: each item now shows its weight */}
               <div className="mt-4 space-y-2">
                 {items.map((item) => {
                   const unitGrams = toGrams(weights[item.productId]);
@@ -512,7 +487,6 @@ export default function CheckoutPage() {
                 <span>₹{subtotal}</span>
               </div>
 
-              {/* NEW: total weight */}
               <div className="flex justify-between text-sm text-ink/80">
                 <span>Total weight</span>
                 <span>{!weightsReady ? "..." : totalGrams > 0 ? formatWeight(totalGrams) : "—"}</span>

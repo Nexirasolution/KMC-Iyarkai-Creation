@@ -19,10 +19,18 @@ export async function GET(req) {
       return NextResponse.json({ error: "Enter a valid 10-digit phone number." }, { status: 400 });
     }
 
-    const query = { "customer.phone": { $regex: `${digits}$` } };
+    // Phones may be stored with spaces or dashes, so allow optional
+    // separators between the digits when matching.
+    const flexible = digits.split("").join("[\\s-]*");
+    const query = { "customer.phone": { $regex: `${flexible}$` } };
     if (orderNumber) query.orderNumber = orderNumber.toUpperCase();
 
-    const orders = await Order.find(query).sort({ createdAt: -1 }).limit(20);
+    // Public endpoint: never send payment details or internal notes.
+    const orders = await Order.find(query)
+      .select("-razorpay -notes -statusHistory -refund.razorpayRefundId")
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean();
 
     if (orders.length === 0) {
       return NextResponse.json({ error: "No orders found for this phone number." }, { status: 404 });
@@ -30,6 +38,7 @@ export async function GET(req) {
 
     return NextResponse.json({ orders });
   } catch (err) {
+    console.error("Track order error:", err);
     return NextResponse.json({ error: "Failed to track order." }, { status: 500 });
   }
 }

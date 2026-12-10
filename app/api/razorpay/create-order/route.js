@@ -5,7 +5,6 @@ import PendingOrder from "@/models/PendingOrder";
 import Product from "@/models/Product";
 import Settings from "@/models/Settings";
 import { buildCartSignature } from "@/lib/cartSignature";
-import { INDIAN_STATES } from "@/lib/indianStates";
 import { calculateShippingFee, cartWeightKg } from "@/lib/shipping";
 import { resolveCourierQuote, buildCourierSnapshot, ShippingError } from "@/lib/courierServer";
 
@@ -58,30 +57,8 @@ export async function POST(req) {
 
     await connectDB();
 
-    // --- Delivery state check ---
-    // When state shipping rates are set in Settings, we only deliver to those
-    // states. Re-checked here so it can't be bypassed from the browser.
+    // Settings are only needed for the fallback shipping fee (no active couriers).
     const settings = await Settings.findOne();
-    const configuredStates = new Set(
-      (settings?.stateShippingRates || [])
-        .map((r) => String(r.state || "").trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const restrictToConfigured =
-      configuredStates.size > 0 &&
-      INDIAN_STATES.some((s) => configuredStates.has(s.toLowerCase()));
-
-    if (restrictToConfigured) {
-      const state = String(customer.state || "").trim().toLowerCase();
-      if (!configuredStates.has(state)) {
-        return NextResponse.json(
-          {
-            error: `Sorry, we don't deliver to ${customer.state || "the selected state"} yet. Please choose another state.`,
-          },
-          { status: 400 }
-        );
-      }
-    }
 
     // Sanity-check stock up front, and read price + weight from the DB
     // (never trust the client) so subtotal and cart weight are server-side.
@@ -106,7 +83,9 @@ export async function POST(req) {
     // --- Courier charge (server is the authority) ---
     // With active couriers: the customer MUST have chosen one, and the charge
     // is computed here from the admin's rates (the browser's number is only
-    // cross-checked below). With no active couriers: the old shipping logic.
+    // cross-checked below). A courier that doesn't serve the customer's state
+    // or weight is rejected inside resolveCourierQuote. With no active
+    // couriers: the fallback shipping fee from Settings.
     const weightKg = cartWeightKg(weightLines);
 
     let shippingFee;

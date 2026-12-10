@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
-import Settings from "@/models/Settings";
 import Courier from "@/models/Courier";
 import { getRazorpay } from "@/lib/razorpay";
 import { buildTrackingUrl } from "@/lib/tracking";
@@ -16,6 +15,7 @@ export async function GET(req, { params }) {
     if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
     return NextResponse.json({ order: await attachWeights(order) });
   } catch (err) {
+    console.error("Fetch order error:", err);
     return NextResponse.json({ error: "Failed to fetch order." }, { status: 500 });
   }
 }
@@ -100,28 +100,21 @@ export async function PUT(req, { params }) {
         return NextResponse.json({ error: "Choose a courier partner." }, { status: 400 });
       }
 
-      // The tracking link is built from the courier's URL template. Look in
-      // the Courier collection first (new system), then fall back to the
-      // Settings couriers / legacy single courier (old data).
+      // The tracking link is built from the courier's URL template, which is
+      // managed in the Couriers section (Courier collection). Name matching
+      // ignores upper/lower case.
       let template = "";
       if (courierName) {
-        const managed = await Courier.findOne({ name: courierName }).lean();
-        template = managed?.trackingUrlTemplate || "";
-      }
-      if (!template) {
-        const settings = await Settings.findOne().lean();
-        const courier = (settings?.couriers || []).find((c) => c.name === courierName);
-        template =
-          courier?.trackingUrlTemplate ||
-          (courierName && courierName === (settings?.courier || "").trim()
-            ? (settings?.trackingUrlTemplate || "").trim()
-            : "");
+        const courier = await Courier.findOne({ name: courierName })
+          .collation({ locale: "en", strength: 2 })
+          .lean();
+        template = courier?.trackingUrlTemplate || "";
       }
 
       order.tracking = {
         courier: trackingNumber ? courierName : "",
         trackingNumber,
-        trackingUrl: buildTrackingUrl(template, trackingNumber),
+        trackingUrl: template ? buildTrackingUrl(template, trackingNumber) : "",
         updatedAt: new Date(),
       };
     }

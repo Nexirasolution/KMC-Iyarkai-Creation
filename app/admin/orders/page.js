@@ -44,8 +44,8 @@ const PAYMENT_STATUS_COLORS = {
   failed: "bg-terracotta/10 text-terracotta",
 };
 
-// Courier partners and their tracking URL templates are configured in
-// Settings. The admin picks a courier and enters the tracking ID per order.
+// Courier partners and their tracking URL templates are managed in the
+// Couriers section. The admin picks a courier and enters the tracking ID per order.
 const EMPTY_TRACKING = { courier: "", trackingNumber: "" };
 
 // Builds a wa.me link from a phone number, optionally with a pre-filled message.
@@ -177,8 +177,8 @@ export default function AdminOrdersPage() {
   const [tracking, setTracking] = useState(EMPTY_TRACKING);
   const [toast, setToast] = useState(null);
 
-  // Store-wide courier partners, configured in Settings.
-  const [storeSettings, setStoreSettings] = useState(null);
+  // Courier partners, managed in the Couriers section.
+  const [couriers, setCouriers] = useState([]);
 
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -217,22 +217,34 @@ export default function AdminOrdersPage() {
     loadOrders();
   }, [filter]);
 
-  // Load the store's courier partners once.
+  // Load courier partners (with their tracking URL templates) once.
   useEffect(() => {
-    fetch("/api/settings")
+    fetch("/api/couriers")
       .then((r) => r.json())
-      .then((d) => setStoreSettings(d.settings || null))
+      .then((d) => setCouriers(d.couriers || []))
       .catch(() => {});
   }, []);
 
-  // Courier list for the dropdown. Falls back to the legacy single courier
-  // if no couriers have been added in Settings yet.
-  const courierOptions =
-    storeSettings?.couriers?.length > 0
-      ? storeSettings.couriers
-      : storeSettings?.courier
-      ? [{ name: storeSettings.courier, trackingUrlTemplate: storeSettings.trackingUrlTemplate || "" }]
-      : [];
+  // Courier list for the dropdown.
+  const courierOptions = couriers;
+
+  // The courier currently picked in the Tracking section.
+  const pickedCourier = couriers.find((c) => c.name === tracking.courier);
+
+  // Link built from the courier's URL (Couriers section) + the tracking number typed here.
+  const trackingNumberTyped = tracking.trackingNumber.trim();
+  const courierTemplate = pickedCourier?.trackingUrlTemplate || "";
+  const templateValid = courierTemplate.includes("{trackingNumber}");
+
+  const liveUrl =
+    templateValid && trackingNumberTyped
+      ? courierTemplate.replace(/\{trackingNumber\}/g, encodeURIComponent(trackingNumberTyped))
+      : "";
+
+  // Show the live link while typing, otherwise the saved one.
+  const shownUrl = liveUrl || selected?.tracking?.trackingUrl || "";
+  const isUnsavedPreview =
+    !!liveUrl && liveUrl !== (selected?.tracking?.trackingUrl || "");
 
   useEffect(() => {
     if (selected) {
@@ -241,7 +253,7 @@ export default function AdminOrdersPage() {
         // checkout; auto-pick if only one exists.
         courier:
           selected.tracking?.courier ||
-          selected.shippingInfo?.name || // NEW
+          selected.shippingInfo?.name ||
           (courierOptions.length === 1 ? courierOptions[0].name : ""),
         trackingNumber: selected.tracking?.trackingNumber || "",
       });
@@ -264,7 +276,7 @@ export default function AdminOrdersPage() {
     setReturnRefund(null);
     setShowDeleteConfirm(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, storeSettings]);
+  }, [selected, couriers]);
 
   // Opens the modal immediately with the list data, then loads the full order
   // (which includes each item's product weight) and swaps it in.
@@ -386,7 +398,7 @@ export default function AdminOrdersPage() {
     const res = await fetch(`/api/orders/${selected._id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      // The server builds the tracking link from the chosen courier's URL in Settings.
+      // The server builds the tracking link from the chosen courier's URL in the Couriers section.
       body: JSON.stringify({
         tracking: {
           courier: tracking.courier,
@@ -462,7 +474,7 @@ export default function AdminOrdersPage() {
       (o.customer?.alternatePhone || "").includes(q) ||
       (o.customer?.name || "").toLowerCase().includes(q) ||
       (o.tracking?.trackingNumber || "").toLowerCase().includes(q) ||
-      (o.shippingInfo?.name || "").toLowerCase().includes(q) // NEW
+      (o.shippingInfo?.name || "").toLowerCase().includes(q)
     );
   });
 
@@ -550,7 +562,6 @@ export default function AdminOrdersPage() {
                 <tr key={o._id} className="border-b border-gold/10 last:border-0">
                   <td className="px-4 py-3 font-semibold text-ink">
                     {o.orderNumber}
-                    {/* NEW: courier chosen by the customer */}
                     {o.shippingInfo?.name && (
                       <p className="mt-0.5 text-xs font-normal text-forest">
                         Courier: {o.shippingInfo.name}
@@ -678,7 +689,6 @@ export default function AdminOrdersPage() {
                         </a>
                       </p>
                     )}
-                    {/* NEW: courier chosen by the customer */}
                     {o.shippingInfo?.name && (
                       <p className="mt-0.5 truncate text-xs text-forest">
                         Courier: {o.shippingInfo.name}
@@ -827,7 +837,7 @@ export default function AdminOrdersPage() {
               <span>₹{selected.total}</span>
             </div>
 
-            {/* NEW: courier chosen by the customer at checkout */}
+            {/* Courier chosen by the customer at checkout */}
             <div className="mt-3 rounded-xl2 border border-gold/20 bg-champagne/30 p-4">
               <p className="text-xs font-semibold uppercase text-muted">Courier chosen by customer</p>
               {selected.shippingInfo?.name ? (
@@ -1211,13 +1221,14 @@ export default function AdminOrdersPage() {
 
             <p className="text-xs font-semibold uppercase text-muted">Tracking Details</p>
             <p className="mt-1 text-xs text-muted">
-              Shown to the customer on the Track Order page once saved.
+              Shown to the customer on the Track Order page once saved. The tracking link is built
+              from the courier&apos;s URL in the Couriers section plus the tracking ID you enter.
             </p>
 
             {courierOptions.length === 0 && (
               <p className="mt-2 text-xs text-gold-dark">
                 No courier partners yet. Add them in{" "}
-                <Link href="/admin/settings" className="font-semibold underline">Settings</Link>.
+                <Link href="/admin/couriers" className="font-semibold underline">Couriers</Link>.
               </p>
             )}
 
@@ -1231,9 +1242,12 @@ export default function AdminOrdersPage() {
                 >
                   <option value="">Select courier</option>
                   {courierOptions.map((c) => (
-                    <option key={c.name} value={c.name}>{c.name}</option>
+                    <option key={c._id || c.name} value={c.name}>
+                      {c.name}
+                      {c.isActive === false ? " (disabled)" : ""}
+                    </option>
                   ))}
-                  {/* Keep a previously saved courier selectable even if it was later removed from Settings */}
+                  {/* Keep a previously saved courier selectable even if it was later deleted */}
                   {tracking.courier &&
                     !courierOptions.some((c) => c.name === tracking.courier) && (
                       <option value={tracking.courier}>{tracking.courier}</option>
@@ -1250,19 +1264,44 @@ export default function AdminOrdersPage() {
                   className={`mt-1 ${inputBase}`}
                 />
               </div>
-              {selected.tracking?.trackingUrl && (
-                <div className="sm:col-span-2">
-                  <label className="text-xs font-medium text-ink/70">Tracking link</label>
-                  <a
-                    href={selected.tracking.trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 block break-all text-xs text-forest hover:underline"
-                  >
-                    {selected.tracking.trackingUrl}
-                  </a>
-                </div>
-              )}
+
+              {/* Tracking link: courier URL + the tracking number typed above */}
+              <div className="sm:col-span-2">
+                <label className="text-xs font-medium text-ink/70">Tracking link</label>
+
+                {shownUrl ? (
+                  <>
+                    <a
+                      href={shownUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 block break-all text-xs text-forest hover:underline"
+                    >
+                      {shownUrl}
+                    </a>
+                    {isUnsavedPreview && (
+                      <p className="mt-1 text-xs text-gold-dark">
+                        Not saved yet. Click &quot;Save tracking&quot; to show it to the customer.
+                      </p>
+                    )}
+                  </>
+                ) : pickedCourier && courierTemplate && !templateValid ? (
+                  <p className="mt-1 text-xs text-gold-dark">
+                    {pickedCourier.name}&apos;s tracking URL has no {"{trackingNumber}"}, so the
+                    number can&apos;t be added to the link. Fix it in{" "}
+                    <Link href="/admin/couriers" className="font-semibold underline">Couriers</Link>.
+                  </p>
+                ) : pickedCourier && !courierTemplate ? (
+                  <p className="mt-1 text-xs text-gold-dark">
+                    {pickedCourier.name} has no tracking URL. Add one in{" "}
+                    <Link href="/admin/couriers" className="font-semibold underline">Couriers</Link>.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted">
+                    Enter the tracking ID and the link appears here automatically.
+                  </p>
+                )}
+              </div>
             </div>
             <div className="mt-3 flex">
               <button

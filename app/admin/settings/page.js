@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { INDIAN_STATES } from "@/lib/indianStates";
 
 const DEFAULT_SETTINGS = {
   storeName: "KMC Iyarkai Creation",
@@ -11,9 +10,7 @@ const DEFAULT_SETTINGS = {
   address: "",
   shippingFee: "49",
   freeShipping: "999",
-  stateShippingRates: [],
   deliveryTime: "2-4 Days",
-  couriers: [],
   instagram: "",
   facebook: "",
   youtube: "",
@@ -34,26 +31,14 @@ export default function SettingsPage() {
       const data = await res.json();
       if (data.settings) {
         const s = data.settings;
-        // Couriers list; if none yet, migrate the old single courier.
-        let couriers = (s.couriers || []).map((c) => ({
-          name: c.name,
-          trackingUrlTemplate: c.trackingUrlTemplate || "",
-        }));
-        if (couriers.length === 0 && s.courier) {
-          couriers = [{ name: s.courier, trackingUrlTemplate: s.trackingUrlTemplate || "" }];
+        // Only keep the fields this page edits.
+        const next = { ...DEFAULT_SETTINGS };
+        for (const key of Object.keys(DEFAULT_SETTINGS)) {
+          if (s[key] !== undefined && s[key] !== null) next[key] = s[key];
         }
-
-        setSettings({
-          ...DEFAULT_SETTINGS,
-          ...s,
-          shippingFee: String(s.shippingFee ?? "49"),
-          freeShipping: String(s.freeShipping ?? "999"),
-          couriers,
-          stateShippingRates: (s.stateShippingRates || []).map((r) => ({
-            state: r.state,
-            fee: String(r.fee ?? "0"),
-          })),
-        });
+        next.shippingFee = String(s.shippingFee ?? "49");
+        next.freeShipping = String(s.freeShipping ?? "999");
+        setSettings(next);
       }
     } catch (err) {
       console.error("Failed to load settings", err);
@@ -78,52 +63,6 @@ export default function SettingsPage() {
     setSettings(DEFAULT_SETTINGS);
   };
 
-  function addStateRate() {
-    const usedStates = new Set(settings.stateShippingRates.map((r) => r.state));
-    const nextState = INDIAN_STATES.find((s) => !usedStates.has(s)) || INDIAN_STATES[0];
-    setSettings((prev) => ({
-      ...prev,
-      stateShippingRates: [...prev.stateShippingRates, { state: nextState, fee: prev.shippingFee || "0" }],
-    }));
-  }
-
-  function updateStateRate(index, field, value) {
-    setSettings((prev) => {
-      const rows = [...prev.stateShippingRates];
-      rows[index] = { ...rows[index], [field]: value };
-      return { ...prev, stateShippingRates: rows };
-    });
-  }
-
-  function removeStateRate(index) {
-    setSettings((prev) => ({
-      ...prev,
-      stateShippingRates: prev.stateShippingRates.filter((_, i) => i !== index),
-    }));
-  }
-
-  function addCourier() {
-    setSettings((prev) => ({
-      ...prev,
-      couriers: [...prev.couriers, { name: "", trackingUrlTemplate: "" }],
-    }));
-  }
-
-  function updateCourier(index, field, value) {
-    setSettings((prev) => {
-      const rows = [...prev.couriers];
-      rows[index] = { ...rows[index], [field]: value };
-      return { ...prev, couriers: rows };
-    });
-  }
-
-  function removeCourier(index) {
-    setSettings((prev) => ({
-      ...prev,
-      couriers: prev.couriers.filter((_, i) => i !== index),
-    }));
-  }
-
   const saveSettings = async () => {
     setSaving(true);
     try {
@@ -132,17 +71,8 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...settings,
-          shippingFee: Number(settings.shippingFee),
-          freeShipping: Number(settings.freeShipping),
-          stateShippingRates: settings.stateShippingRates
-            .filter((r) => r.state)
-            .map((r) => ({ state: r.state, fee: Number(r.fee) || 0 })),
-          couriers: settings.couriers
-            .filter((c) => c.name.trim())
-            .map((c) => ({
-              name: c.name.trim(),
-              trackingUrlTemplate: c.trackingUrlTemplate.trim(),
-            })),
+          shippingFee: Number(settings.shippingFee) || 0,
+          freeShipping: Number(settings.freeShipping) || 0,
         }),
       });
       const data = await res.json();
@@ -238,61 +168,9 @@ export default function SettingsPage() {
                 className="w-full border rounded-xl px-4 py-3"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Shown on the order confirmation page as &quot;delivered within …&quot;.
+                Shown on the order confirmation page as &quot;delivered within …&quot; when the
+                chosen courier has no delivery time of its own.
               </p>
-            </div>
-
-            <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-2">
-                <label className="font-semibold">Courier Partners</label>
-                <button
-                  type="button"
-                  onClick={addCourier}
-                  className="rounded-xl border border-green-700 px-4 py-1.5 text-sm font-semibold text-green-700 hover:bg-green-50"
-                >
-                  + Add Courier
-                </button>
-              </div>
-
-              <p className="mb-3 text-xs text-gray-500">
-                On each order, the admin picks one of these couriers and enters the tracking ID.
-                Use <code>{"{trackingNumber}"}</code> in the tracking URL where the tracking ID goes.
-                It is replaced automatically for each order.
-              </p>
-
-              {settings.couriers.length === 0 ? (
-                <p className="text-sm text-gray-500">
-                  No courier partners yet. Click &quot;+ Add Courier&quot; to add one.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {settings.couriers.map((c, idx) => (
-                    <div key={idx} className="flex flex-wrap items-center gap-3">
-                      <input
-                        type="text"
-                        placeholder="Courier name (e.g. Delhivery)"
-                        value={c.name}
-                        onChange={(e) => updateCourier(idx, "name", e.target.value)}
-                        className="w-full sm:w-56 border rounded-xl px-4 py-2.5"
-                      />
-                      <input
-                        type="text"
-                        placeholder="https://www.delhivery.com/track/package/{trackingNumber}"
-                        value={c.trackingUrlTemplate}
-                        onChange={(e) => updateCourier(idx, "trackingUrlTemplate", e.target.value)}
-                        className="flex-1 min-w-[220px] border rounded-xl px-4 py-2.5"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeCourier(idx)}
-                        className="text-sm font-semibold text-red-600 hover:underline"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div className="md:col-span-2">
@@ -316,8 +194,8 @@ export default function SettingsPage() {
                 className="w-full border rounded-xl px-4 py-3"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Used for every order when no state rates are set below. Once you add state rates,
-                only those states are offered at checkout, each with its own fee.
+                Used only when there is no active courier. Courier rates, state rates, weight limits
+                and tracking links are managed in <strong>Courier Partners</strong>.
               </p>
             </div>
 
@@ -331,65 +209,8 @@ export default function SettingsPage() {
                 className="w-full border rounded-xl px-4 py-3"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Applies store-wide, on top of any order, regardless of state.
+                Applies to the default shipping fee above (when no active courier exists).
               </p>
-            </div>
-
-            <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-2">
-                <label className="font-semibold">Shipping Fee by State</label>
-                <button
-                  type="button"
-                  onClick={addStateRate}
-                  className="rounded-xl border border-green-700 px-4 py-1.5 text-sm font-semibold text-green-700 hover:bg-green-50"
-                >
-                  + Add State Rate
-                </button>
-              </div>
-
-              <p className="mb-3 text-xs text-gray-500">
-                Customers can only choose the states listed here at checkout. States without a rate
-                are not delivered to.
-              </p>
-
-              {settings.stateShippingRates.length === 0 ? (
-                <p className="text-sm text-gray-500">
-                  No state rates yet — checkout shows all states and every order uses the default
-                  shipping fee above.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {settings.stateShippingRates.map((row, idx) => (
-                    <div key={idx} className="flex flex-wrap items-center gap-3">
-                      <select
-                        value={row.state}
-                        onChange={(e) => updateStateRate(idx, "state", e.target.value)}
-                        className="flex-1 min-w-[180px] border rounded-xl px-4 py-2.5"
-                      >
-                        {INDIAN_STATES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-500">₹</span>
-                        <input
-                          type="number"
-                          value={row.fee}
-                          onChange={(e) => updateStateRate(idx, "fee", e.target.value)}
-                          className="w-28 border rounded-xl px-4 py-2.5"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeStateRate(idx)}
-                        className="text-sm font-semibold text-red-600 hover:underline"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div>
