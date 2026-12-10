@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import { useCart } from "@/context/CartContext";
 import { INDIAN_STATES } from "@/lib/indianStates";
 import { calculateShippingFee, cartWeightKg, HEAVY_CART_KG } from "@/lib/shipping";
+import { toGrams, formatWeight } from "@/lib/weight"; // NEW
 
 function toDigits(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -113,6 +114,12 @@ export default function CheckoutPage() {
       cartWeightKg(
         items.map((i) => ({ weight: weights[i.productId], quantity: i.quantity }))
       ),
+    [items, weights]
+  );
+
+  // NEW: total parcel weight in grams, for display
+  const totalGrams = useMemo(
+    () => items.reduce((sum, i) => sum + toGrams(weights[i.productId]) * i.quantity, 0),
     [items, weights]
   );
 
@@ -479,19 +486,38 @@ export default function CheckoutPage() {
 
             <div className="h-fit rounded-xl2 border border-gold/15 bg-white p-6 shadow-card">
               <h2 className="font-display text-lg font-bold text-forest">Order Summary</h2>
+
+              {/* NEW: each item now shows its weight */}
               <div className="mt-4 space-y-2">
-                {items.map((item) => (
-                  <div key={item.productId} className="flex justify-between text-sm text-ink/80">
-                    <span>{item.name} × {item.quantity}</span>
-                    <span>₹{item.price * item.quantity}</span>
-                  </div>
-                ))}
+                {items.map((item) => {
+                  const unitGrams = toGrams(weights[item.productId]);
+                  return (
+                    <div key={item.productId} className="flex justify-between gap-3 text-sm text-ink/80">
+                      <div className="min-w-0">
+                        <span>{item.name} × {item.quantity}</span>
+                        {weightsReady && unitGrams > 0 && (
+                          <p className="text-xs text-muted">
+                            {formatWeight(unitGrams)} each · {formatWeight(unitGrams * item.quantity)}
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0">₹{item.price * item.quantity}</span>
+                    </div>
+                  );
+                })}
               </div>
               <div className="leaf-divider my-4" />
               <div className="flex justify-between text-sm text-ink/80">
                 <span>Subtotal</span>
                 <span>₹{subtotal}</span>
               </div>
+
+              {/* NEW: total weight */}
+              <div className="flex justify-between text-sm text-ink/80">
+                <span>Total weight</span>
+                <span>{!weightsReady ? "..." : totalGrams > 0 ? formatWeight(totalGrams) : "—"}</span>
+              </div>
+
               <div className="flex justify-between text-sm text-ink/80">
                 <span>
                   Shipping ({hasCouriers && selectedQuote ? selectedQuote.name : form.state})
