@@ -319,6 +319,10 @@ export default function AdminOrdersPage() {
 
   function handleStatusClick(status) {
     if (!selected || selected.status === status) return;
+    if (status === "shipped" && !selected.tracking?.trackingNumber?.trim()) {
+      showToast("Save the tracking ID before marking as shipped", "error");
+      return;
+    }
     if (status === "cancelled") {
       setShowReturnForm(false);
       setShowCancelForm(true);
@@ -484,6 +488,7 @@ export default function AdminOrdersPage() {
     !!selected?.razorpay?.paymentId;
 
   const notifyActive = !!selected && notifyFor?.id === selected._id;
+  const hasSavedTracking = !!selected?.tracking?.trackingNumber?.trim();
 
   // Total parcel weight for the order open in the modal
   const totalWeightGrams = orderTotalGrams(selected?.items);
@@ -500,7 +505,8 @@ export default function AdminOrdersPage() {
   const textareaBase =
     "w-full rounded-xl2 border border-gold/30 bg-white px-4 py-2 text-base outline-none sm:text-sm";
 
-  return (
+  // ⬇️ Part 2 (the return statement) goes here
+    return (
     <div className="overflow-x-hidden">
       <Toast toast={toast} onClose={() => setToast(null)} />
 
@@ -744,7 +750,8 @@ export default function AdminOrdersPage() {
         )}
       </div>
 
-      <Modal open={!!selected} onClose={closeModal} title={selected?.orderNumber || ""} wide>
+      {/* ⬇️ Part 3 (order modal) goes here */}
+            <Modal open={!!selected} onClose={closeModal} title={selected?.orderNumber || ""} wide>
         {selected && (
           <div>
             <p className="mb-4 text-sm text-ink/70">
@@ -897,19 +904,34 @@ export default function AdminOrdersPage() {
               </div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              {STATUSES.map((s) => (
-                <button
-                  key={s}
-                  disabled={updating || selected.status === s}
-                  onClick={() => handleStatusClick(s)}
-                  className={`rounded-full border px-4 py-2 text-xs font-semibold capitalize transition disabled:cursor-default sm:py-1.5 ${
-                    selected.status === s ? "border-forest bg-forest text-ivory" : "border-gold/30 text-ink/70 hover:bg-champagne"
-                  }`}
-                >
-                  {statusLabel(s)}
-                </button>
-              ))}
+              {STATUSES.map((s) => {
+                const isCurrent = selected.status === s;
+                const needsTracking = s === "shipped" && !isCurrent && !hasSavedTracking;
+
+                return (
+                  <button
+                    key={s}
+                    disabled={updating || isCurrent || needsTracking}
+                    onClick={() => handleStatusClick(s)}
+                    title={needsTracking ? "Save the tracking ID first" : undefined}
+                    className={`rounded-full border px-4 py-2 text-xs font-semibold capitalize transition sm:py-1.5 ${
+                      isCurrent
+                        ? "border-forest bg-forest text-ivory disabled:cursor-default"
+                        : needsTracking
+                        ? "cursor-not-allowed border-gold/30 text-ink/70 opacity-40"
+                        : "border-gold/30 text-ink/70 hover:bg-champagne"
+                    }`}
+                  >
+                    {statusLabel(s)}
+                  </button>
+                );
+              })}
             </div>
+            {!hasSavedTracking && ["pending", "confirmed", "packed"].includes(selected.status) && (
+              <p className="mt-2 text-xs text-gold-dark">
+                To enable “Shipped”, enter the tracking ID in Tracking Details below and click “Save tracking”.
+              </p>
+            )}
 
             {showCancelForm && (
               <div className="mt-3 rounded-xl2 border border-terracotta/30 bg-terracotta/5 p-4">
@@ -1005,7 +1027,8 @@ export default function AdminOrdersPage() {
               </div>
             )}
 
-            {selected.status === "cancelled" && selected.cancellation?.reason && (
+            {/* ⬇️ Part 4 (rest of the file) goes here */}
+                        {selected.status === "cancelled" && selected.cancellation?.reason && (
               <div className="mt-3 rounded-xl2 border border-terracotta/20 bg-terracotta/5 p-4">
                 <p className="text-xs font-semibold uppercase text-terracotta">Cancellation Reason</p>
                 <p className="mt-1 break-words text-sm text-ink/80">{selected.cancellation.reason}</p>
@@ -1083,11 +1106,12 @@ export default function AdminOrdersPage() {
                 >
                   Reset message
                 </button>
-                {selected.status === "shipped" && !selected.tracking?.trackingNumber && (
+                {selected.status !== "shipped" && !hasSavedTracking ? null : selected.status === "shipped" &&
+                  !hasSavedTracking ? (
                   <span className="text-xs text-gold-dark">
                     Tip: save the courier and tracking ID below first to include them in the message.
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
 
@@ -1329,7 +1353,7 @@ export default function AdminOrdersPage() {
                   Permanently delete {selected.orderNumber}?
                 </p>
                 <p className="mt-1 text-xs text-ink/70">
-                  This can't be undone. The order record, tracking info, and history will all be
+                  This can&apos;t be undone. The order record, tracking info, and history will all be
                   removed. This does not automatically restock items — do that manually if needed.
                 </p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
