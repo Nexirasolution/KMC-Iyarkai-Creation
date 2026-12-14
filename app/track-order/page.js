@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import Pagination from "@/components/Pagination";
 import { LeafIcon } from "@/components/Icons";
+
+const PER_PAGE = 5;
 
 const STATUS_STEPS = ["pending", "confirmed", "packed", "shipped", "delivered"];
 
@@ -62,6 +65,7 @@ export default function TrackOrderPage() {
   const [phone, setPhone] = useState("");
   const [orderNumber, setOrderNumber] = useState("");
   const [orders, setOrders] = useState(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(null);
@@ -83,6 +87,7 @@ export default function TrackOrderPage() {
     e.preventDefault();
     setError("");
     setOrders(null);
+    setPage(1);
     setLoading(true);
     try {
       const params = new URLSearchParams({ phone });
@@ -97,6 +102,10 @@ export default function TrackOrderPage() {
       setLoading(false);
     }
   }
+
+  const totalPages = orders ? Math.ceil(orders.length / PER_PAGE) : 0;
+  const start = (page - 1) * PER_PAGE;
+  const visibleOrders = orders ? orders.slice(start, start + PER_PAGE) : [];
 
   return (
     <>
@@ -141,7 +150,11 @@ export default function TrackOrderPage() {
 
         {orders && (
           <div className="mt-10 space-y-6">
-            {orders.map((order) => {
+            <p className="text-center text-xs text-muted">
+              Showing {start + 1}–{start + visibleOrders.length} of {orders.length} orders
+            </p>
+
+            {visibleOrders.map((order) => {
               const isReturn = order.status === "returned";
               // Once a return starts, the delivery timeline is fully complete
               const mainIdx = isReturn
@@ -287,6 +300,8 @@ export default function TrackOrderPage() {
                 </div>
               );
             })}
+
+            <Pagination page={page} totalPages={totalPages} onChange={setPage} />
           </div>
         )}
 

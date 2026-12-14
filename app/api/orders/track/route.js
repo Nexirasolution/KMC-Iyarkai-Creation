@@ -26,10 +26,10 @@ export async function GET(req) {
     if (orderNumber) query.orderNumber = orderNumber.toUpperCase();
 
     // Public endpoint: never send payment details or internal notes.
+    // No limit: the customer sees every order, newest first.
     const orders = await Order.find(query)
       .select("-razorpay -notes -statusHistory -refund.razorpayRefundId")
       .sort({ createdAt: -1 })
-      .limit(20)
       .lean();
 
     if (orders.length === 0) {
