@@ -7,7 +7,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useCart } from "@/context/CartContext";
 import { INDIAN_STATES } from "@/lib/indianStates";
-import { calculateShippingFee, cartWeightKg, HEAVY_CART_KG } from "@/lib/shipping";
+import { calculateShippingFee, cartWeightKg } from "@/lib/shipping";
 import { toGrams, formatWeight } from "@/lib/weight";
 
 function toDigits(phone) {
@@ -500,12 +500,17 @@ export default function CheckoutPage() {
                   {!weightsReady || !quotesReady ? "..." : shippingFee === 0 ? "Free" : `₹${shippingFee}`}
                 </span>
               </div>
-              {!hasCouriers && weightsReady && shipping.isHeavy && !shipping.isFree && (
+              {/* {hasCouriers && quotesReady && selectedQuote?.billableWeightKg > weightKg && (
                 <p className="mt-1 text-xs text-gold-dark">
-                  Heavy order ({weightKg} kg): orders of {HEAVY_CART_KG} kg or more have double
-                  shipping (₹{shipping.baseFee} × 2).
+                  Weight of {weightKg} kg is charged as {selectedQuote.billableWeightKg} kg.
                 </p>
               )}
+              {!hasCouriers && weightsReady && shipping.isHeavy && !shipping.isFree && (
+                <p className="mt-1 text-xs text-gold-dark">
+                  Heavy order ({weightKg} kg): orders above {shipping.limitKg} kg have double
+                  shipping (₹{shipping.baseFee} × 2).
+                </p>
+              )} */}
               <div className="mt-2 flex justify-between font-display text-base font-bold text-forest">
                 <span>Total</span>
                 <span>₹{total}</span>
